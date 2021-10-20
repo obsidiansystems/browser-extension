@@ -63,10 +63,10 @@ postMessage msgs targetOrigin = do
   jsg ("window" :: JSString) ^. js2 ("postMessage" :: JSString) msgs targetOrigin
 
 -- | Handle messages content messages
-onWindowMessage :: a -> IO ()
-onWindowMessage f = do
+onWindowMessage :: IO ()
+onWindowMessage = do
   win <- currentWindowUnchecked
-  win `on` message $ do
+  void $ win `on` message $ do
     e <- ask
     e' <- liftIO $ makeObject =<< toJSVal e
     src <- liftIO $ getProp "source" e'
@@ -74,4 +74,3 @@ onWindowMessage f = do
     liftIO $ if srcIsWindow
       then consoleLog ("received window message" :: JSString)
       else consoleLog ("received non-window message" :: JSString)
-  pure ()
