@@ -27,6 +27,7 @@ library
     , lens
     , reflex-dom-core
     , text
+    , transformers
   hs-source-dirs: src
   default-language: Haskell2010
   ghc-options: -Wall
@@ -36,6 +37,7 @@ executable background
   build-depends:
      base
    , browser-extension
+   , ghcjs-base
    , reflex-dom-core
   hs-source-dirs: src-bin
   default-language: Haskell2010
@@ -48,15 +50,6 @@ executable popup
    , browser-extension
    , reflex-dom-core
    , text
-  hs-source-dirs: src-bin
-  default-language: Haskell2010
-  ghc-options: -Wall
-
-executable content
-  main-is: content.hs
-  build-depends:
-     base
-   , browser-extension
   hs-source-dirs: src-bin
   default-language: Haskell2010
   ghc-options: -Wall

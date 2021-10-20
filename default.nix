@@ -9,6 +9,7 @@ in
       mkdir $out
       ln -s ${hsPkgs}/bin/*.jsexe $out/
       cp ${manifest} $out/manifest.json
+      cp ${./assets/content.js} $out/content.js
       ln -s ${images} $out/images
     '';
     hs = hsPkgs;

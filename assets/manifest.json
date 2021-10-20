@@ -6,7 +6,7 @@
     { "matches": [
       "<all_urls>"
     ],
-    "js": ["/content.jsexe/all.js"]
+    "js": ["/content.js"]
     }
   ],
   "background": {
