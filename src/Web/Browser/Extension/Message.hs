@@ -14,18 +14,20 @@ module Web.Browser.Extension.Message
   , sendMessage
   , Incoming(..)
   , postMessage
+  , mkMessage
   ) where
 
 import Control.Concurrent.MVar
 import Control.Lens
 import Control.Monad
-import Control.Monad.Trans.Reader
 import Control.Monad.IO.Class
+import Control.Monad.Trans.Reader
+import Data.Text (Text)
 import GHCJS.DOM
 import GHCJS.DOM.EventM
-import Language.Javascript.JSaddle.Classes.Internal
 import GHCJS.DOM.WindowEventHandlers
 import JS.Extras.Log
+import JS.Extras.Object
 import Language.Javascript.JSaddle
 
 chromeRuntime :: JSM JSVal
@@ -74,3 +76,6 @@ onWindowMessage = do
     liftIO $ if srcIsWindow
       then consoleLog ("received window message" :: JSString)
       else consoleLog ("received non-window message" :: JSString)
+
+mkMessage :: Text -> Text -> IO Object
+mkMessage k v = singleton k v

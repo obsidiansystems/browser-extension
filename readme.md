@@ -14,6 +14,10 @@ See MDN's [Anatomy of an Extension](https://developer.mozilla.org/en-US/docs/Moz
 
 Whenever you build a new version, go back to `chrome://extensions/` and click the reload button to load the latest extension files.
 
+### The test page
+
+`src-bin/test.hs` defines a test page that can be used to trigger the extension from a webpage user action.
+
 ## Building the extension
 
 `nix-build` will produce an unpacked extension.

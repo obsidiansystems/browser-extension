@@ -19,3 +19,9 @@ toObject args = do
 
 doNothing :: JSCallAsFunction
 doNothing = fun $ \_ _ _ -> pure ()
+
+lookup ::JSString -> Object -> IO (Maybe JSVal)
+lookup k o = do
+  result <- getProp k o
+  resultIsUndefined <- valIsUndefined result
+  pure $ if resultIsUndefined then Nothing else Just result

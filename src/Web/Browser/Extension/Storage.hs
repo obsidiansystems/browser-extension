@@ -18,6 +18,7 @@ import Control.Lens ((^.))
 import Control.Monad
 import Control.Monad.IO.Class
 import Language.Javascript.JSaddle
+import qualified JS.Extras.Object as Obj
 
 localStorage :: JSM JSVal
 localStorage = jsg "chrome" ^. js "storage" ^. js "local"
@@ -33,8 +34,4 @@ get k = do
   void
     $ localStorage
     ^. js2 "get" [toJSString k] (fun $ \_ _ [result] -> liftIO $ putMVar v result)
-  response <- getProp (toJSString k) =<< makeObject =<< takeMVar v
-  responseUndefined <- valIsUndefined response
-  pure $ if responseUndefined
-    then Nothing
-    else Just response
+  Obj.lookup (toJSString k) =<< makeObject =<< takeMVar v

@@ -17,10 +17,10 @@
 // background script sent in response to the initial message.
 window.addEventListener("message", function(event) {
   var d = event.data;
-  if (event.source == window && event.data && event.data.responseFromExtension) {
+  if (event.source == window && event.data && event.data._sourceIsExtension) {
   } else {
     chrome.runtime.sendMessage(d, function(response) {
-      window.postMessage({responseFromExtension: true, response: response}, "*");
+      window.postMessage({_sourceIsExtension: true, response: response}, "*");
     });
   }
 })
