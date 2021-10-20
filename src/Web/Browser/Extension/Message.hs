@@ -1,10 +1,18 @@
+{-|
+  Description:
+    Bindings to the extension message passing api.
+    <https://developer.chrome.com/docs/extensions/reference/storage/ See the
+    documentation here.>
+-}
 {-# Language CPP #-}
-{-# Language FlexibleContexts #-}
 {-# Language JavaScriptFFI #-}
 {-# Language OverloadedStrings #-}
 {-# Language ScopedTypeVariables #-}
 
-module Web.Browser.Extension.Message where
+module Web.Browser.Extension.Message
+  ( listen
+  , sendMessage
+  ) where
 
 import Control.Concurrent.MVar
 import Control.Lens
@@ -24,11 +32,13 @@ listener = fun $ \_ _ [request, _sender, sendResponse] -> do
   _ <- call sendResponse sendResponse request
   pure ()
 
+-- | Install the onMessage listener. This should be used in the background page
+-- to handle messages sent by the content and popup pages.
 listen :: IO ()
-listen = do
+listen =
   void $ chromeRuntime ^. js ("onMessage"::JSString) ^. js1 ("addListener"::JSString) listener
-  pure ()
 
+-- | Send a message to a listening extension
 sendMessage :: Object -> IO JSVal
 sendMessage msgs = do
   var <- newEmptyMVar

@@ -18,7 +18,6 @@ library
   exposed-modules:
     JS.Extras.Log
     JS.Extras.Object
-    Web.Browser.Extension
     Web.Browser.Extension.Message
     Web.Browser.Extension.Storage
   build-depends:

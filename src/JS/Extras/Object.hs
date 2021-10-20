@@ -1,10 +1,13 @@
+{-| Description: Constructing and manipulating javascript objects -}
 module JS.Extras.Object where
 
 import Language.Javascript.JSaddle
 
+-- | Turn a single key, value pair into a javascript object
 singleton :: (ToJSString a, ToJSVal b) => a -> b -> IO Object
 singleton k v = toObject [(k, v)]
 
+-- | Turn a set of key, value pairs into a javascript object
 toObject :: (ToJSString a, ToJSVal b) => [(a, b)] -> IO Object
 toObject args = do
   o <- create
