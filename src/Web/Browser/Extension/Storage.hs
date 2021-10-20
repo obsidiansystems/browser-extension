@@ -17,21 +17,22 @@ import Control.Concurrent.MVar
 import Control.Lens ((^.))
 import Control.Monad
 import Control.Monad.IO.Class
-import Language.Javascript.JSaddle
+import JS.Extras.Browser
 import qualified JS.Extras.Object as Obj
+import Language.Javascript.JSaddle
 
-localStorage :: JSM JSVal
-localStorage = jsg "chrome" ^. js "storage" ^. js "local"
+localStorage :: JSVal -> JSM JSVal
+localStorage browser = browser ^. js "storage" ^. js "local"
 
 -- | Store an object.
 set :: Object -> JSCallAsFunction -> IO ()
-set o f = void $ localStorage ^. js2 "set" o f
+set o f = void $ withBrowser_ $ \b -> localStorage b ^. js2 "set" o f
 
 -- | Look up the value stored at a given key.
 get :: ToJSString a => a -> IO (Maybe JSVal)
 get k = do
   v <- liftIO newEmptyMVar
   void
-    $ localStorage
-    ^. js2 "get" [toJSString k] (fun $ \_ _ [result] -> liftIO $ putMVar v result)
+    $ withBrowser_ $ \b -> localStorage b ^.
+      js2 "get" [toJSString k] (fun $ \_ _ [result] -> liftIO $ putMVar v result)
   Obj.lookup (toJSString k) =<< makeObject =<< takeMVar v

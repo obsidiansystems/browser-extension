@@ -26,12 +26,13 @@ import Data.Text (Text)
 import GHCJS.DOM
 import GHCJS.DOM.EventM
 import GHCJS.DOM.WindowEventHandlers
+import JS.Extras.Browser
 import JS.Extras.Log
 import JS.Extras.Object
 import Language.Javascript.JSaddle
 
-chromeRuntime :: JSM JSVal
-chromeRuntime = jsg ("chrome" :: JSString) ^. js ("runtime" :: JSString)
+runtime :: JSString
+runtime = "runtime"
 
 -- | An incoming message that should be received by a listener
 data Incoming = Incoming
@@ -45,18 +46,19 @@ onMessage
   :: ToJSVal reply
   => (Incoming -> IO reply) -- ^ Produce a reply for the sender
   -> IO ()
-onMessage f =
-  void
-    $ chromeRuntime
-    ^. js ("onMessage"::JSString)
-    ^. js1 ("addListener"::JSString) (fun $ \_ _ [request, sender, sendResponse] -> void $
-        call sendResponse sendResponse =<< toJSVal =<< f (Incoming request sender))
+onMessage f = withBrowser_ $ \b -> b
+  ^. js runtime
+  ^. js ("onMessage"::JSString)
+  ^. js1 ("addListener"::JSString) (fun $ \_ _ [request, sender, sendResponse] -> void $
+      call sendResponse sendResponse =<< toJSVal =<< f (Incoming request sender))
 
 -- | Send a message to a listening extension. Can be invoked from a content script or a popup.
 sendMessage :: Object -> IO JSVal
 sendMessage msgs = do
   var <- newEmptyMVar
-  void $ chromeRuntime ^. js2 ("sendMessage"::JSString) msgs (fun $ \_ _ [response] -> liftIO $ putMVar var response)
+  withBrowser_ $ \b -> b
+    ^. js runtime
+    ^.  js2 ("sendMessage"::JSString) msgs (fun $ \_ _ [response] -> liftIO $ putMVar var response)
   takeMVar var
 
 -- | Post a message from a webpage to the content script
