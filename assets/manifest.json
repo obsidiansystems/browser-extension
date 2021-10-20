@@ -10,7 +10,7 @@
     }
   ],
   "background": {
-    "scripts": ["/background.jsexe/all.js"]
+    "page": "/background.jsexe/index.html"
   },
   "permissions": ["storage","unlimitedStorage"],
   "browser_action": {

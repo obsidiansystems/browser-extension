@@ -1,4 +1,4 @@
-SYMLINK="find dist-newstyle -iname \"*.jsexe\" -exec ln -rfs {} assets \;"
+SYMLINK="find dist-newstyle -iname \"*.jsexe\" -exec cp -r {} assets/ \;"
 
 find . -iname "*" \
   -not -path "./dist-newstyle/*" \
