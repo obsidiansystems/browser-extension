@@ -1,0 +1,15 @@
+{ manifest ? ./assets/manifest.json
+, images ? ./assets/images }:
+let
+  platform = import ./reflex-platform {};
+  hsPkgs = platform.ghcjs.callCabal2nix "browser-extension" (platform.filterGit ./.) {};
+  pkgs = platform.nixpkgs;
+in
+  { extension = pkgs.runCommand "mk-extension" {} ''
+      mkdir $out
+      ln -s ${hsPkgs}/bin/*.jsexe $out/
+      cp ${manifest} $out/manifest.json
+      ln -s ${images} $out/images
+    '';
+    hs = hsPkgs;
+  }

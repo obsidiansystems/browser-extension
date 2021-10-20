@@ -1,0 +1,8 @@
+# Revision history for ext
+
+## 0.0.0.1
+
+* Proof of concept (Chrome only)
+  * Popup that renders reflex-dom
+  * Popup sends messages to background page
+  * Background page can receive messages
