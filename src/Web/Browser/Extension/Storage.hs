@@ -1,8 +1,7 @@
 {-|
   Description:
-    Bindings to the extension storage api.
-    <https://developer.chrome.com/docs/extensions/mv3/messaging/ See the
-    documentation here.>
+    Bindings to the extension storage api. See the documentation
+    <https://developer.chrome.com/docs/extensions/reference/storage/ here>.
 -}
 {-# Language CPP #-}
 {-# Language FlexibleContexts #-}

@@ -1,8 +1,7 @@
 {-|
   Description:
-    Bindings to the extension message passing api.
-    <https://developer.chrome.com/docs/extensions/reference/storage/ See the
-    documentation here.>
+    Bindings to the extension message passing api. See the documentation
+    <https://developer.chrome.com/docs/extensions/mv2/messaging/ here>.
 -}
 {-# Language CPP #-}
 {-# Language JavaScriptFFI #-}
