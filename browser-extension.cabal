@@ -48,6 +48,7 @@ executable popup
   build-depends:
      base
    , browser-extension
+   , jsaddle
    , reflex-dom-core
    , text
   hs-source-dirs: src-bin

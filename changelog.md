@@ -7,3 +7,4 @@
   * Popup sends messages to background page
   * Background page can receive messages
   * Simple content script that just relays messages
+  * Save to and load from extension local storage

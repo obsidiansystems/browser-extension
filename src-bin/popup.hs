@@ -1,13 +1,26 @@
+{-# Language OverloadedStrings #-}
+{-# Language ScopedTypeVariables #-}
 module Main where
 
 import Control.Monad.IO.Class
 import Reflex.Dom.Core
 import qualified JS.Extras.Object as Obj
-import Web.Browser.Extension.Message
-import qualified Data.Text as T
+import qualified Web.Browser.Extension.Storage as Store
+import Language.Javascript.JSaddle
 
 main :: IO ()
 main = mainWidget $ do
-  e <- button $ T.pack "asdf"
-  msg <- liftIO $ Obj.singleton "testK" "testV"
-  performEvent_ $ ffor e $ \_ -> liftIO $ sendMessage msg >> pure ()
+  plus <- button "+"
+  pb <- getPostBuild
+  n0 <- performEvent $ ffor pb $ \_ -> liftIO $ do
+    v <- Store.get ("count" :: JSString)
+    mapM valToNumber v
+  n <- foldDyn ($) 0 $ leftmost
+    [ const <$> fmapMaybe id n0
+    , (+1) <$ plus
+    ]
+  performEvent_ $ ffor (updated n) $ \x -> liftIO $ do
+    o <- Obj.singleton ("count" :: JSString) x
+    Store.set o Obj.doNothing
+  el "div" $ do
+    text "Count: " >> display n

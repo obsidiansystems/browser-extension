@@ -27,8 +27,14 @@ set :: Object -> JSCallAsFunction -> IO ()
 set o f = void $ localStorage ^. js2 "set" o f
 
 -- | Look up the value stored at a given key.
-get :: ToJSString a => a -> IO JSVal
+get :: ToJSString a => a -> IO (Maybe JSVal)
 get k = do
   v <- liftIO newEmptyMVar
-  void $ localStorage ^. js2 "get" [toJSString k] (fun $ \_ _ [result] -> liftIO $ putMVar v result)
-  takeMVar v
+  void
+    $ localStorage
+    ^. js2 "get" [toJSString k] (fun $ \_ _ [result] -> liftIO $ putMVar v result)
+  response <- getProp (toJSString k) =<< makeObject =<< takeMVar v
+  responseUndefined <- valIsUndefined response
+  pure $ if responseUndefined
+    then Nothing
+    else Just response

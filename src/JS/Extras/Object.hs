@@ -16,3 +16,6 @@ toObject args = do
         setProp (toJSString k) v' o
   mapM_ mk args
   pure o
+
+doNothing :: JSCallAsFunction
+doNothing = fun $ \_ _ _ -> pure ()
