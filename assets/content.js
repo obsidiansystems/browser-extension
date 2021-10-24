@@ -18,7 +18,7 @@
 window.addEventListener("message", function(event) {
   var d = event.data;
   if (event.source == window && d) { // Ignore events with no data field and coming from other sources
-    if d._sourceIsExtension { // If the message we just received came from the extension, don't relay
+    if (d._sourceIsExtension) { // If the message we just received came from the extension, don't relay
     } else { // If the message didn't come from the extension, relay it to the background script
       chrome.runtime.sendMessage(d, function(response) {
         window.postMessage({_sourceIsExtension: true, response: response}, "*");
