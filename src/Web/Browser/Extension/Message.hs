@@ -44,8 +44,8 @@ data Incoming = Incoming
 -- to handle messages sent by the content and popup pages.
 onMessage
   :: ToJSVal reply
-  => (Incoming -> IO reply) -- ^ Produce a reply for the sender
-  -> IO ()
+  => (Incoming -> JSM reply) -- ^ Produce a reply for the sender
+  -> JSM ()
 onMessage f = withBrowser_ $ \b -> b
   ^. js runtime
   ^. js ("onMessage"::JSString)
@@ -53,31 +53,31 @@ onMessage f = withBrowser_ $ \b -> b
       call sendResponse sendResponse =<< toJSVal =<< f (Incoming request sender))
 
 -- | Send a message to a listening extension. Can be invoked from a content script or a popup.
-sendMessage :: Object -> IO JSVal
+sendMessage :: Object -> JSM JSVal
 sendMessage msgs = do
-  var <- newEmptyMVar
+  var <- liftIO newEmptyMVar
   withBrowser_ $ \b -> b
     ^. js runtime
     ^.  js2 ("sendMessage"::JSString) msgs (fun $ \_ _ [response] -> liftIO $ putMVar var response)
-  takeMVar var
+  liftIO $ takeMVar var
 
 -- | Post a message from a webpage to the content script
-postMessage :: ToJSString a => Object -> a -> IO JSVal
+postMessage :: ToJSString a => Object -> a -> JSM JSVal
 postMessage msgs targetOrigin = do
   jsg ("window" :: JSString) ^. js2 ("postMessage" :: JSString) msgs targetOrigin
 
 -- | Handle messages content messages
-onWindowMessage :: IO ()
+onWindowMessage :: JSM ()
 onWindowMessage = do
   win <- currentWindowUnchecked
   void $ win `on` message $ do
     e <- ask
-    e' <- liftIO $ makeObject =<< toJSVal e
-    src <- liftIO $ getProp "source" e'
-    srcIsWindow <- liftIO $ strictEqual src win
-    liftIO $ if srcIsWindow
+    e' <- liftJSM $ makeObject =<< toJSVal e
+    src <- liftJSM $ getProp "source" e'
+    srcIsWindow <- liftJSM $ strictEqual src win
+    liftJSM $ if srcIsWindow
       then consoleLog ("received window message" :: JSString)
       else consoleLog ("received non-window message" :: JSString)
 
-mkMessage :: Text -> Text -> IO Object
+mkMessage :: Text -> Text -> JSM Object
 mkMessage k v = singleton k v

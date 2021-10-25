@@ -5,7 +5,6 @@ module Web.Browser.Extension.Background where
 
 import Control.Lens ((^.))
 import Control.Monad
-import Control.Monad.IO.Class
 import GHCJS.Foreign
 import JS.Extras.Log
 import qualified JS.Extras.Object as Obj
@@ -14,9 +13,9 @@ import JS.Extras.Browser
 import Reflex.Dom.Core
 import Web.Browser.Extension.Message
 
-background :: (DomBuilder t m, MonadIO m) => m ()
+background :: (DomBuilder t m, MonadJSM m) => m ()
 background = do
-  liftIO $ onMessage $ \v -> do
+  liftJSM $ onMessage $ \v -> do
     consoleLog (_incoming_message v)
     action <- mapM valToStr =<< Obj.lookup "action" =<< makeObject (_incoming_message v)
     let popupSpec = WindowSpec
@@ -37,7 +36,7 @@ data WindowSpec = WindowSpec
   , _windowSpec_name :: JSString
   }
 
-createWindow :: WindowSpec -> JSVal -> IO ()
+createWindow :: WindowSpec -> JSVal -> JSM ()
 createWindow spec browser = do
   windowObj <- do
     h <- toJSVal $ _windowSpec_height spec

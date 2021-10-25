@@ -25,14 +25,14 @@ localStorage :: JSVal -> JSM JSVal
 localStorage browser = browser ^. js "storage" ^. js "local"
 
 -- | Store an object.
-set :: Object -> JSCallAsFunction -> IO ()
+set :: Object -> JSCallAsFunction -> JSM ()
 set o f = void $ withBrowser_ $ \b -> localStorage b ^. js2 "set" o f
 
 -- | Look up the value stored at a given key.
-get :: ToJSString a => a -> IO (Maybe JSVal)
+get :: ToJSString a => a -> JSM (Maybe JSVal)
 get k = do
   v <- liftIO newEmptyMVar
   void
     $ withBrowser_ $ \b -> localStorage b ^.
       js2 "get" [toJSString k] (fun $ \_ _ [result] -> liftIO $ putMVar v result)
-  Obj.lookup (toJSString k) =<< makeObject =<< takeMVar v
+  Obj.lookup (toJSString k) =<< makeObject =<< liftIO (takeMVar v)

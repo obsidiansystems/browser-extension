@@ -6,7 +6,7 @@ module JS.Extras.Browser where
 import Control.Monad
 import Language.Javascript.JSaddle
 
-getBrowser :: IO (Maybe JSVal)
+getBrowser :: JSM (Maybe JSVal)
 getBrowser = do
   c <- jsg chrome
   b <- jsg browser
@@ -22,11 +22,11 @@ getBrowser = do
     browser = "browser"
 
 withBrowser
-  :: (JSVal -> IO a)
-  -> IO (Maybe a)
+  :: (JSVal -> JSM a)
+  -> JSM (Maybe a)
 withBrowser f = do
   b <- getBrowser
   mapM f b
 
-withBrowser_ :: (JSVal -> IO a) -> IO ()
+withBrowser_ :: (JSVal -> JSM a) -> JSM ()
 withBrowser_ = void . withBrowser

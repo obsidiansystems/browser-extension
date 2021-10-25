@@ -4,11 +4,11 @@ module JS.Extras.Object where
 import Language.Javascript.JSaddle
 
 -- | Turn a single key, value pair into a javascript object
-singleton :: (ToJSString a, ToJSVal b) => a -> b -> IO Object
+singleton :: (ToJSString a, ToJSVal b) => a -> b -> JSM Object
 singleton k v = toObject [(k, v)]
 
 -- | Turn a set of key, value pairs into a javascript object
-toObject :: (ToJSString a, ToJSVal b) => [(a, b)] -> IO Object
+toObject :: (ToJSString a, ToJSVal b) => [(a, b)] -> JSM Object
 toObject args = do
   o <- create
   let mk (k, v) = do
@@ -20,7 +20,7 @@ toObject args = do
 doNothing :: JSCallAsFunction
 doNothing = fun $ \_ _ _ -> pure ()
 
-lookup ::JSString -> Object -> IO (Maybe JSVal)
+lookup ::JSString -> Object -> JSM (Maybe JSVal)
 lookup k o = do
   result <- getProp k o
   resultIsUndefined <- valIsUndefined result
