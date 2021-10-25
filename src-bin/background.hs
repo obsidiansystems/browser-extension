@@ -1,6 +1,6 @@
 module Main where
 
-import Reflex.Dom.Core
+import Reflex.Dom
 import Web.Browser.Extension.Background
 
 main :: IO ()
