@@ -12,5 +12,6 @@ in
       cp ${./assets/content.js} $out/content.js
       ln -s ${images} $out/images
     '';
-    hs = hsPkgs;
+    ghcjs = hsPkgs;
+    ghc = platform.ghc.callCabal2nix "browser-extension" (platform.filterGit ./.) {};
   }
