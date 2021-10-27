@@ -1,7 +1,8 @@
 {
   "owner": "reflex-frp",
   "repo": "reflex-platform",
+  "branch": "aa/reflex-bump-2021-10-26",
   "private": false,
-  "rev": "1aba6f367982bd6dd78ec2fda75ab246a62d32c5",
-  "sha256": "137vg6i8yy4lp6rz4wbvvhfcc9d9qf7j1b3fnng3r7sj63k7j664"
+  "rev": "4fc3cbc21894f3f8e87489343fb570c497885c10",
+  "sha256": "198nl80fbvsl6v1iqih1f0gc3xbqw2dg90cqbayadgckrl4bz3s1"
 }
