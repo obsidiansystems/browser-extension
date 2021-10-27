@@ -14,7 +14,7 @@ import Web.Browser.Extension.Message
 background
   :: ( MonadJSM m
      , HasOnMessage m
-     , HasCreateWindow m
+     -- , HasCreateWindow m
      )
   => m ()
 background = do

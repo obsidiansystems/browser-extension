@@ -1,7 +1,8 @@
 module Main where
 
 import Reflex.Dom
+import JS.Extras.Browser
 import Web.Browser.Extension.Background
 
 main :: IO ()
-main = mainWidget background
+main = mainWidget $ runBrowserT background
