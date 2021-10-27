@@ -19,8 +19,8 @@ background
   => m ()
 background = do
   onMessage $ \v -> do
-    consoleLog (unMessage v)
-    pure Nothing
+    consoleLog v
+    pure jsNull
   -- action <- liftJSM $ mapM valToStr =<< Obj.lookup "action" =<< makeObject (unMessage msg)
   -- let popupSpec = WindowSpec
   --       { _windowSpec_height = 400

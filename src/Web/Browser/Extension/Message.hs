@@ -13,7 +13,6 @@ module Web.Browser.Extension.Message
   ( onMessage
   , HasOnMessage
   , HasSendMessage(..)
-  , Message(..)
   , postMessage
   , mkMessage
   , onWindowMessage
@@ -24,7 +23,9 @@ import Control.Lens
 import Control.Monad
 import Control.Monad.IO.Class
 import Control.Monad.Trans.Reader
+import qualified Data.Aeson as Aeson
 import Data.Aeson (Value)
+import qualified Data.Text as T
 import Data.Text (Text)
 import GHCJS.DOM
 import GHCJS.DOM.EventM
@@ -36,35 +37,37 @@ import Language.Javascript.JSaddle
 
 class HasSendMessage m where
   -- | Send a message to a listening extension. Can be invoked from a content script or a popup.
-  sendMessage :: Object -> m JSVal
+  sendMessage :: JSVal -> m JSVal
 
 instance MonadJSM m => HasSendMessage (BrowserT m) where
   sendMessage msgs = askBrowser >>= \case
     Browser_Chrome b -> extSendMessage b msgs
     Browser_Firefox b -> extSendMessage b msgs
 
-extSendMessage :: MonadJSM m => JSVal -> Object -> m JSVal
-extSendMessage b msgs = do
+extSendMessage :: MonadJSM m => JSVal -> JSVal -> m JSVal
+extSendMessage browser msg = do
   var <- liftIO newEmptyMVar
   liftJSM
-    $ b
+    $ browser
     ^. js runtime
     ^. js2
         ("sendMessage"::JSString)
-        msgs
+        msg 
         (fun $ \_ _ [rsp] -> liftIO $ putMVar var rsp)
-  liftIO $ takeMVar var
+  liftIO (takeMVar var)
+
+resultToEither :: Aeson.Result a -> Either Text a
+resultToEither = \case
+  Aeson.Success a -> Right a
+  Aeson.Error err -> Left (T.pack err)
 
 runtime :: JSString
 runtime = "runtime"
 
--- | An incoming message that should be received by a listener
-newtype Message = Message { unMessage :: JSVal }
-
 class HasOnMessage m where
   -- | Install the onMessage listener. This should be used in the background page
   -- to handle messages sent by the content and popup pages.
-  onMessage :: (Message -> JSM (Maybe Value)) -> m ()
+  onMessage :: (JSVal -> JSM JSVal) -> m ()
 
 instance MonadJSM m => HasOnMessage (BrowserT m) where
   onMessage f = do
@@ -72,10 +75,8 @@ instance MonadJSM m => HasOnMessage (BrowserT m) where
     void $ liftJSM $ unBrowser b
       ^. js runtime
       ^. js ("onMessage"::JSString)
-      ^. js1 ("addListener"::JSString) (fun $ \_ _ [request, _sender, sendResponse] -> do
-          _ <- call sendResponse sendResponse =<< toJSVal =<< f (Message request)
-          pure ())
-    pure ()
+      ^. js1 ("addListener"::JSString) (fun $ \_ _ [request, _sender, sendResponse] ->
+          void $ call sendResponse sendResponse =<< f request)
 
 -- | Post a message from a webpage to the content script
 postMessage :: ToJSString a => Object -> a -> JSM JSVal

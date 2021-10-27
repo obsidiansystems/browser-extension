@@ -268,12 +268,12 @@ instance MonadJSM m => HasStorage (PerformablePopupT m) where
     a <- jsg window ^. js localStorage ^. js1 getItem k
     Obj.toMaybe a
 
-instance (PerformEvent t m, MonadJSM m, MonadJSM (Performable m)) => HasOnMessage (BackgroundT t pubreq pubrsp req rsp m) where
-  onMessage f = do
-    (req, _) <- BackgroundT $ lift $ lift ask
-    replies <- performEvent $ ffor req $ \requests -> forM requests $ \r -> do
-      mkTaggedResponse r $ \(Api_Message v) -> liftJSM (f =<< Message <$> toJSVal_aeson v)
-    BackgroundT $ tellEvent $ fmapMaybe rightToMaybe <$> replies
+-- instance (PerformEvent t m, MonadJSM m, MonadJSM (Performable m)) => HasOnMessage (BackgroundT t pubreq pubrsp req rsp m) where
+--   onMessage f = do
+--     (req, _) <- BackgroundT $ lift $ lift ask
+--     replies <- performEvent $ ffor req $ \requests -> forM requests $ \r -> do
+--       mkTaggedResponse r $ \(Api_Message v) -> liftJSM (f =<< Message <$> toJSVal_aeson v)
+--     BackgroundT $ tellEvent $ fmapMaybe rightToMaybe <$> replies
 
 rightToMaybe :: Either a b -> Maybe b
 rightToMaybe = \case
