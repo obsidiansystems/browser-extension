@@ -5,16 +5,18 @@
 -}
 {-# Language CPP #-}
 {-# Language JavaScriptFFI #-}
+{-# Language LambdaCase #-}
 {-# Language OverloadedStrings #-}
 {-# Language ScopedTypeVariables #-}
 
 module Web.Browser.Extension.Message
   ( onMessage
-  , onWindowMessage
-  , sendMessage
-  , Incoming(..)
+  , HasOnMessage
+  , HasSendMessage(..)
+  , Message(..)
   , postMessage
   , mkMessage
+  , onWindowMessage
   ) where
 
 import Control.Concurrent.MVar
@@ -22,6 +24,7 @@ import Control.Lens
 import Control.Monad
 import Control.Monad.IO.Class
 import Control.Monad.Trans.Reader
+import Data.Aeson (Value)
 import Data.Text (Text)
 import GHCJS.DOM
 import GHCJS.DOM.EventM
@@ -31,35 +34,48 @@ import JS.Extras.Log
 import JS.Extras.Object
 import Language.Javascript.JSaddle
 
+class HasSendMessage m where
+  -- | Send a message to a listening extension. Can be invoked from a content script or a popup.
+  sendMessage :: Object -> m JSVal
+
+instance MonadJSM m => HasSendMessage (BrowserT m) where
+  sendMessage msgs = askBrowser >>= \case
+    Browser_Chrome b -> extSendMessage b msgs
+    Browser_Firefox b -> extSendMessage b msgs
+
+extSendMessage :: MonadJSM m => JSVal -> Object -> m JSVal
+extSendMessage b msgs = do
+  var <- liftIO newEmptyMVar
+  liftJSM
+    $ b
+    ^. js runtime
+    ^. js2
+        ("sendMessage"::JSString)
+        msgs
+        (fun $ \_ _ [rsp] -> liftIO $ putMVar var rsp)
+  liftIO $ takeMVar var
+
 runtime :: JSString
 runtime = "runtime"
 
 -- | An incoming message that should be received by a listener
-data Incoming = Incoming
-  { _incoming_message :: JSVal
-  , _incoming_sender :: JSVal
-  }
+newtype Message = Message { unMessage :: JSVal }
 
--- | Install the onMessage listener. This should be used in the background page
--- to handle messages sent by the content and popup pages.
-onMessage
-  :: ToJSVal reply
-  => (Incoming -> JSM reply) -- ^ Produce a reply for the sender
-  -> JSM ()
-onMessage f = withBrowser_ $ \b -> b
-  ^. js runtime
-  ^. js ("onMessage"::JSString)
-  ^. js1 ("addListener"::JSString) (fun $ \_ _ [request, sender, sendResponse] -> void $
-      call sendResponse sendResponse =<< toJSVal =<< f (Incoming request sender))
+class HasOnMessage m where
+  -- | Install the onMessage listener. This should be used in the background page
+  -- to handle messages sent by the content and popup pages.
+  onMessage :: (Message -> JSM (Maybe Value)) -> m ()
 
--- | Send a message to a listening extension. Can be invoked from a content script or a popup.
-sendMessage :: Object -> JSM JSVal
-sendMessage msgs = do
-  var <- liftIO newEmptyMVar
-  withBrowser_ $ \b -> b
-    ^. js runtime
-    ^.  js2 ("sendMessage"::JSString) msgs (fun $ \_ _ [response] -> liftIO $ putMVar var response)
-  liftIO $ takeMVar var
+instance MonadJSM m => HasOnMessage (BrowserT m) where
+  onMessage f = do
+    b <- askBrowser
+    void $ liftJSM $ unBrowser b
+      ^. js runtime
+      ^. js ("onMessage"::JSString)
+      ^. js1 ("addListener"::JSString) (fun $ \_ _ [request, _sender, sendResponse] -> do
+          _ <- call sendResponse sendResponse =<< toJSVal =<< f (Message request)
+          pure ())
+    pure ()
 
 -- | Post a message from a webpage to the content script
 postMessage :: ToJSString a => Object -> a -> JSM JSVal

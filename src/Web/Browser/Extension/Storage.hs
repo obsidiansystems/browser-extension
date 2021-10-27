@@ -6,11 +6,11 @@
 {-# Language CPP #-}
 {-# Language FlexibleContexts #-}
 {-# Language JavaScriptFFI #-}
+{-# Language LambdaCase #-}
 {-# Language ScopedTypeVariables #-}
 
 module Web.Browser.Extension.Storage
-  ( set
-  , get
+  ( HasStorage(..)
   ) where
 
 import Control.Concurrent.MVar
@@ -21,18 +21,30 @@ import JS.Extras.Browser
 import qualified JS.Extras.Object as Obj
 import Language.Javascript.JSaddle
 
-localStorage :: JSVal -> JSM JSVal
-localStorage browser = browser ^. js "storage" ^. js "local"
+class HasStorage m where
+  set :: Object -> m ()
+  get :: JSString -> m (Maybe JSVal)
 
--- | Store an object.
-set :: Object -> JSCallAsFunction -> JSM ()
-set o f = void $ withBrowser_ $ \b -> localStorage b ^. js2 "set" o f
+instance MonadJSM m => HasStorage (BrowserT m) where
+  set o = askBrowser >>= liftJSM . \case
+    Browser_Firefox f -> void $ extSetImpl f o
+    Browser_Chrome c -> void $ extSetImpl c o
+  get k = askBrowser >>= liftJSM . \case
+    Browser_Firefox f -> extGetImpl f k
+    Browser_Chrome c -> extGetImpl c k
 
--- | Look up the value stored at a given key.
-get :: ToJSString a => a -> JSM (Maybe JSVal)
-get k = do
+extSetImpl :: JSVal -> Object -> JSM JSVal
+extSetImpl browser o = browser
+  ^. js ("storage" :: JSString)
+  ^. js ("local" :: JSString)
+  ^. js2 ("set" :: JSString) o Obj.doNothing
+
+extGetImpl :: JSVal -> JSString -> JSM (Maybe JSVal)
+extGetImpl browser k = do
   v <- liftIO newEmptyMVar
-  void
-    $ withBrowser_ $ \b -> localStorage b ^.
-      js2 "get" [toJSString k] (fun $ \_ _ [result] -> liftIO $ putMVar v result)
+  void $ browser
+    ^. js2
+        ("get" :: JSString)
+        [toJSString k]
+        (fun $ \_ _ [result] -> liftIO $ putMVar v result)
   Obj.lookup (toJSString k) =<< makeObject =<< liftIO (takeMVar v)
