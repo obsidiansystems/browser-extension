@@ -19,6 +19,7 @@ library
     JS.Extras.Browser
     JS.Extras.Log
     JS.Extras.Object
+    Web.Browser.Extension
     Web.Browser.Extension.Background
     Web.Browser.Extension.Message
     Web.Browser.Extension.Popup
