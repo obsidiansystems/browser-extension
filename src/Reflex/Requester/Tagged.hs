@@ -17,7 +17,9 @@ module Reflex.Requester.Tagged
 
 import Control.Monad.Fix (MonadFix)
 import Data.Aeson
+import Data.Constraint.Forall
 import Data.Constraint.Extras
+import Data.Functor.Identity
 import Data.Map (Map)
 import qualified Data.Map as Map
 import Data.Some
@@ -77,18 +79,18 @@ mkTaggedResponse (TaggedRequest reqId v) f = case fromJSON v of
 tagRequests
   :: forall req t m.
      ( Applicative m
-     , FromJSON (Some req)
-     , forall a. ToJSON (req a)
      , Has FromJSON req
      , Monad m
      , MonadFix m
      , Reflex t
      , MonadHold t m
+     , ForallF ToJSON req
+     , Has ToJSON req
      )
   => Event t (RequesterData req)
   -> Event t [TaggedResponse]
   -> m ( Event t [TaggedRequest]
-       , Event t (RequesterData (Either Text))
+       , Event t (RequesterData Identity)
        )
 tagRequests req rsp = do
   rec (matchedReq, matchedRsp) <- matchResponseMapWithRequests enc req $
@@ -98,10 +100,14 @@ tagRequests req rsp = do
             _ -> Nothing)) matchedReq
   pure (wireReq, matchedRsp)
   where
-    enc :: forall a. req a -> (Value, Value -> Either Text a)
+    enc :: forall a. req a -> (Value, Value -> Identity a)
     enc r =
-      ( toJSON r
+      ( whichever @ToJSON @req @a $ toJSON r
       , \x -> case has @FromJSON r $ fromJSON x of
-        Success s-> Right s
-        Error e -> Left $ T.pack e
+        Success s-> Identity s
+        Error e -> fixThisError e -- Left $ T.pack e
       )
+
+{-# WARNING fixThisError "This needs to be fixed" #-}
+fixThisError = error
+

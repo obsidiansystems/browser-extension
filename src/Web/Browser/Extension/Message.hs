@@ -4,10 +4,13 @@
     <https://developer.chrome.com/docs/extensions/mv2/messaging/ here>.
 -}
 {-# Language CPP #-}
+{-# Language FunctionalDependencies #-}
 {-# Language JavaScriptFFI #-}
 {-# Language LambdaCase #-}
 {-# Language OverloadedStrings #-}
+{-# Language PolyKinds #-}
 {-# Language ScopedTypeVariables #-}
+{-# Language TypeApplications #-}
 
 module Web.Browser.Extension.Message
   ( onMessage
@@ -19,12 +22,16 @@ module Web.Browser.Extension.Message
   ) where
 
 import Control.Concurrent.MVar
-import Control.Lens
+import Control.Lens ((^.))
 import Control.Monad
 import Control.Monad.IO.Class
 import Control.Monad.Trans.Reader
 import qualified Data.Aeson as Aeson
 import Data.Aeson (Value)
+import qualified Data.Aeson as Aeson
+import Data.Constraint.Extras
+import Data.Proxy
+import Data.Some
 import qualified Data.Text as T
 import Data.Text (Text)
 import GHCJS.DOM
@@ -34,12 +41,14 @@ import JS.Extras.Browser
 import JS.Extras.Log
 import JS.Extras.Object
 import Language.Javascript.JSaddle
+import Language.Javascript.JSaddle.Native.Internal (jsonValueToValue, valueToJSONValue)
+import Web.Browser.Extension
 
 class HasSendMessage m where
   -- | Send a message to a listening extension. Can be invoked from a content script or a popup.
   sendMessage :: JSVal -> m JSVal
 
-instance MonadJSM m => HasSendMessage (BrowserT m) where
+instance MonadJSM m => HasSendMessage (BrowserT ext m) where
   sendMessage msgs = askBrowser >>= \case
     Browser_Chrome b -> extSendMessage b msgs
     Browser_Firefox b -> extSendMessage b msgs
@@ -52,7 +61,7 @@ extSendMessage browser msg = do
     ^. js runtime
     ^. js2
         ("sendMessage"::JSString)
-        msg 
+        msg
         (fun $ \_ _ [rsp] -> liftIO $ putMVar var rsp)
   liftIO (takeMVar var)
 
@@ -64,23 +73,32 @@ resultToEither = \case
 runtime :: JSString
 runtime = "runtime"
 
-class HasOnMessage m where
+class HasOnMessage ext m | m -> ext where
   -- | Install the onMessage listener. This should be used in the background page
   -- to handle messages sent by the content and popup pages.
-  onMessage :: (JSVal -> JSM JSVal) -> m ()
+  onMessage :: (forall a. ExtensionRequests ext a -> JSM a) -> m ()
 
-instance MonadJSM m => HasOnMessage (BrowserT m) where
+requestFromJSVal :: (Extension ext) => JSVal -> JSM (Aeson.Result (Some (ExtensionRequests ext)))
+requestFromJSVal = fmap Aeson.fromJSON . valueToJSONValue
+
+instance (Extension ext, MonadJSM m) => HasOnMessage ext (BrowserT ext m) where
   onMessage f = do
     b <- askBrowser
     void $ liftJSM $ unBrowser b
       ^. js runtime
       ^. js ("onMessage"::JSString)
-      ^. js1 ("addListener"::JSString) (fun $ \_ _ [request, _sender, sendResponse] ->
-          void $ call sendResponse sendResponse =<< f request)
+      ^. js1 ("addListener"::JSString) (fun $ \_ _ [request, sender, sendResponse] -> do -- TODO sender
+          req <- requestFromJSVal request
+          case req of
+            Aeson.Success (Some v) -> do
+              response <- f v
+              responseJS <- jsonValueToValue $ has @(Aeson.ToJSON) v $ Aeson.toJSON response
+              void $ call sendResponse sendResponse responseJS
+          )
 
 -- | Post a message from a webpage to the content script
 postMessage :: ToJSString a => Object -> a -> JSM JSVal
-postMessage msgs targetOrigin = do
+postMessage msgs targetOrigin =
   jsg ("window" :: JSString) ^. js2 ("postMessage" :: JSString) msgs targetOrigin
 
 -- | Handle messages content messages

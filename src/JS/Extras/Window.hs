@@ -20,7 +20,7 @@ data WindowSpec = WindowSpec
 class HasCreateWindow m where
   createWindow :: WindowSpec -> m ()
 
-instance MonadJSM m => HasCreateWindow (BrowserT m) where
+instance MonadJSM m => HasCreateWindow (BrowserT ext m) where
   createWindow spec = askBrowser >>= \b -> liftJSM $ do
     let windows, create :: JSString
         windows = "windows"

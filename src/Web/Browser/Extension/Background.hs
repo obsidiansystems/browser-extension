@@ -13,15 +13,15 @@ import Web.Browser.Extension.Message
 
 background
   :: ( MonadJSM m
-     , HasOnMessage m
+     , HasOnMessage ext m
      -- , HasCreateWindow m
      )
   => m ()
-background = do
-  onMessage $ \v -> do
-    consoleLog v
-    pure jsNull
-  -- action <- liftJSM $ mapM valToStr =<< Obj.lookup "action" =<< makeObject (unMessage msg)
+background = return ()
+--   onMessage $ \v -> do
+--     consoleLog v
+--     pure jsNull
+--   -- action <- liftJSM $ mapM valToStr =<< Obj.lookup "action" =<< makeObject (unMessage msg)
   -- let popupSpec = WindowSpec
   --       { _windowSpec_height = 400
   --       , _windowSpec_width = 300

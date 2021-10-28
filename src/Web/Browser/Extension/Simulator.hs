@@ -10,11 +10,13 @@
 {-# Language RecursiveDo #-}
 {-# Language ScopedTypeVariables #-}
 {-# Language TemplateHaskell #-}
+{-# Language TypeApplications #-}
 {-# Language TypeFamilies #-}
 {-# Language UndecidableInstances #-}
 module Web.Browser.Extension.Simulator where
 
 import Control.Concurrent.MVar
+import Data.Proxy
 import Control.Lens ((^.))
 import Control.Monad
 import Control.Monad.Fix
@@ -24,27 +26,33 @@ import Control.Monad.Ref
 import Control.Monad.Trans
 import Control.Monad.Trans.Reader
 import Data.Aeson
+import qualified Data.Aeson as Aeson
 import Data.Aeson.GADT.TH
 import Data.Constraint.Extras
 import Data.Constraint.Extras.TH
+import Data.Constraint.Forall
+import Data.Dependent.Sum
+import Data.Dependent.Sum.Orphans ()
 import Data.Functor.Identity
 import Data.Some
 import Data.Text (Text)
 import JS.Extras.Browser
 import qualified JS.Extras.Object as Obj
 import Language.Javascript.JSaddle
+import Language.Javascript.JSaddle.Native.Internal
 import Reflex
 import Reflex.Dom.Core hiding (Value)
 import Reflex.Host.Class
 import Reflex.Requester.Tagged
+import Web.Browser.Extension
 
 import Web.Browser.Extension.Message
 import Web.Browser.Extension.Storage
 
-newtype PageT t pubreq pubrsp m a = PageT
+newtype PageT t ext m a = PageT
   { unPageT ::
-      EventWriterT t [pubreq]
-        (ReaderT (Event t [pubrsp]) m) a
+      EventWriterT t [Some (PublicRequest ext)]
+        (ReaderT (Event t [DSum (PublicRequest ext) Identity]) m) a
   }
   deriving
     ( Functor
@@ -68,15 +76,15 @@ newtype PageT t pubreq pubrsp m a = PageT
     , HasDocument
     )
 
-instance (Semigroup req, Adjustable t m, MonadHold t m, MonadFix m) => Adjustable t (PageT t req rsp m) where
+instance (Adjustable t m, MonadHold t m, MonadFix m) => Adjustable t (PageT t ext m) where
   runWithReplace a e = PageT $ runWithReplace (unPageT a) (unPageT <$> e)
   traverseDMapWithKeyWithAdjust f m e = PageT $ traverseDMapWithKeyWithAdjust (\k v -> unPageT $ f k v) m e
   traverseIntMapWithKeyWithAdjust f m e = PageT $ traverseIntMapWithKeyWithAdjust (\k v -> unPageT $ f k v) m e
   traverseDMapWithKeyWithAdjustWithMove f m e = PageT $ traverseDMapWithKeyWithAdjustWithMove (\k v -> unPageT $ f k v) m e
 
-newtype PopupT t req rsp m a = PopupT
+newtype PopupT t ext m a = PopupT
   { unPopupT ::
-      RequesterT t req rsp m a
+      RequesterT t (InternalRequest ext) Identity m a
   }
   deriving
     ( Functor
@@ -100,7 +108,7 @@ newtype PopupT t req rsp m a = PopupT
     , HasDocument
     )
 
-instance (Adjustable t m, MonadHold t m, MonadFix m) => Adjustable t (PopupT t req rsp m) where
+instance (Adjustable t m, MonadHold t m, MonadFix m) => Adjustable t (PopupT t ext m) where
   runWithReplace a e = PopupT $ runWithReplace (unPopupT a) (unPopupT <$> e)
   traverseDMapWithKeyWithAdjust f m e = PopupT $ traverseDMapWithKeyWithAdjust (\k v -> unPopupT $ f k v) m e
   traverseIntMapWithKeyWithAdjust f m e = PopupT $ traverseIntMapWithKeyWithAdjust (\k v -> unPopupT $ f k v) m e
@@ -135,16 +143,16 @@ instance (Adjustable t m, MonadHold t m, MonadFix m) => Adjustable t (Performabl
   traverseIntMapWithKeyWithAdjust f m e = PerformablePopupT $ traverseIntMapWithKeyWithAdjust (\k v -> runPerformablePopupT $ f k v) m e
   traverseDMapWithKeyWithAdjustWithMove f m e = PerformablePopupT $ traverseDMapWithKeyWithAdjustWithMove (\k v -> runPerformablePopupT $ f k v) m e
 
-instance PerformEvent t m => PerformEvent t (PopupT t request response m) where
-  type Performable (PopupT t request response m) = PerformablePopupT (Performable m)
+instance PerformEvent t m => PerformEvent t (PopupT t ext m) where
+  type Performable (PopupT t ext m) = PerformablePopupT (Performable m)
   performEvent = PopupT . performEvent . fmap runPerformablePopupT
   performEvent_ = PopupT . performEvent_ . fmap runPerformablePopupT
 
-newtype BackgroundT t pubreq pubrsp req rsp m a = BackgroundT
+newtype BackgroundT t ext m a = BackgroundT
   { unBackgroundT
       :: EventWriterT t [TaggedResponse]
-            (EventWriterT t [pubrsp]
-              (ReaderT (Event t [TaggedRequest], Event t [pubreq]) m))
+            (EventWriterT t [DSum (PublicRequest ext) Identity]
+              (ReaderT (Event t [TaggedRequest], Event t [Some (PublicRequest ext)]) m))
                 a
   }
   deriving
@@ -170,52 +178,51 @@ newtype BackgroundT t pubreq pubrsp req rsp m a = BackgroundT
     , HasDocument
     )
 
-instance (Adjustable t m, MonadHold t m) => Adjustable t (BackgroundT t pubreq pubrsp req rsp m) where
+instance (Adjustable t m, MonadHold t m) => Adjustable t (BackgroundT t ext m) where
   runWithReplace a e = BackgroundT $ runWithReplace (unBackgroundT a) (unBackgroundT <$> e)
   traverseDMapWithKeyWithAdjust f m e = BackgroundT $ traverseDMapWithKeyWithAdjust (\k v -> unBackgroundT $ f k v) m e
   traverseIntMapWithKeyWithAdjust f m e = BackgroundT $ traverseIntMapWithKeyWithAdjust (\k v -> unBackgroundT $ f k v) m e
   traverseDMapWithKeyWithAdjustWithMove f m e = BackgroundT $ traverseDMapWithKeyWithAdjustWithMove (\k v -> unBackgroundT $ f k v) m e
 
 runPageT
-  :: (Monad m, Reflex t)
-  => PageT t req rsp m a
-  -> Event t [rsp]
-  -> m (a, Event t [req])
+  :: (Monad m, Reflex t, Extension ext)
+  => PageT t ext m a
+  -> Event t [DSum (PublicRequest ext) Identity]
+  -> m (a, Event t [Some (PublicRequest ext)])
 runPageT pg = runReaderT (runEventWriterT $ unPageT pg)
 
 runPopupT
-  :: (Monad m, Reflex t)
-  => PopupT t req rsp m a
-  -> Event t (RequesterData rsp)
-  -> m (a, Event t (RequesterData req))
+  :: (Monad m, Reflex t, Extension ext)
+  => PopupT t ext m a
+  -> Event t (RequesterData Identity)
+  -> m (a, Event t (RequesterData (InternalRequest ext)))
 runPopupT p = runRequesterT (unPopupT p)
 
 runBackgroundT
   :: ( Monad m
      , Reflex t
+     , Extension ext
      )
-  => BackgroundT t pubreq pubrsp req rsp m a
-  -> Event t [pubreq]
+  => BackgroundT t ext m a
+  -> Event t [Some (PublicRequest ext)]
   -> Event t [TaggedRequest]
-  -> m ((a, Event t [TaggedResponse]), Event t [pubrsp])
+  -> m ((a, Event t [TaggedResponse]), Event t [DSum (PublicRequest ext) Identity])
 runBackgroundT b popupEvents pageEvents = 
   runReaderT (runEventWriterT $ runEventWriterT $ unBackgroundT b) (pageEvents, popupEvents)
 
 runSimulation
-  :: forall t m req rsp pubreq pubrsp a b c.
+  :: forall ext t m a b c.
      ( Monad m
      , Reflex t
-     , Has FromJSON req
-     , FromJSON (Some req)
      , MonadFix m
      , MonadHold t m
-     , forall x. ToJSON (req x)
      , DomBuilder t m
+     , Extension ext
      )
   => Text -- ^ Extension icon src
-  -> BackgroundT t pubreq pubrsp req rsp m a
-  -> PageT t pubreq pubrsp m b
-  -> PopupT t req (Either Text) m c
+  -> BackgroundT t ext m a
+  -> PageT t ext m b
+  -> PopupT t ext m c
   -> m (Event t Text)
 runSimulation icon bg pg pop = divClass "browser" $ do
   rec (launch, req) <- divClass "title-bar" $ do
@@ -224,7 +231,7 @@ runSimulation icon bg pg pop = divClass "browser" $ do
         divClass "extensions" $ do
           launch <- toggle False <=< fmap (domEvent Click . fst) $ elAttr' "a" ("class" =: "extension-launcher") $
             elAttr "img" ("src" =: icon) blank
-          popupOut :: Dynamic t (Event t (RequesterData req)) <- widgetHold (pure never) $ ffor (updated launch) $ \case
+          popupOut <- widgetHold (pure never) $ ffor (updated launch) $ \case
             True -> fmap snd $ divClass "extension" $ runPopupT pop rawRsp
             False -> pure never
           pure (launch, switch $ current popupOut)
@@ -241,7 +248,7 @@ localStorage = "localStorage"
 setItem = "setItem"
 getItem = "getItem"
 
-instance MonadJSM m => HasStorage (BackgroundT t pubreq pubrsp req rsp m) where
+instance MonadJSM m => HasStorage (BackgroundT t ext m) where
   set o = liftJSM $ do
     localStorage <- jsg window ^. js localStorage
     items <- Obj.fromObject o
@@ -250,7 +257,7 @@ instance MonadJSM m => HasStorage (BackgroundT t pubreq pubrsp req rsp m) where
     a <- jsg window ^. js localStorage ^. js1 getItem k
     Obj.toMaybe a
 
-instance MonadJSM m => HasStorage (PopupT t req rsp m) where
+instance MonadJSM m => HasStorage (PopupT t ext m) where
   set o = liftJSM $ do
     localStorage <- jsg window ^. js localStorage
     items <- Obj.fromObject o
@@ -268,20 +275,19 @@ instance MonadJSM m => HasStorage (PerformablePopupT m) where
     a <- jsg window ^. js localStorage ^. js1 getItem k
     Obj.toMaybe a
 
--- instance (PerformEvent t m, MonadJSM m, MonadJSM (Performable m)) => HasOnMessage (BackgroundT t pubreq pubrsp req rsp m) where
---   onMessage f = do
---     (req, _) <- BackgroundT $ lift $ lift ask
---     replies <- performEvent $ ffor req $ \requests -> forM requests $ \r -> do
---       mkTaggedResponse r $ \(Api_Message v) -> liftJSM (f =<< Message <$> toJSVal_aeson v)
---     BackgroundT $ tellEvent $ fmapMaybe rightToMaybe <$> replies
+instance (Monad m, MonadJSM (Performable m), PerformEvent t m, Extension ext) => HasOnMessage ext (BackgroundT t ext m) where
+  onMessage f = do
+    (req, pubreq) <- BackgroundT $ lift $ lift ask
+    replies <- performEvent $ ffor req $ \requests -> forM requests $ \r -> liftJSM $
+      mkTaggedResponse r $ \(v :: InternalRequest ext a) ->
+        f (ExtensionRequests_Internal v :: ExtensionRequests ext a)
+    BackgroundT $ tellEvent $ fmapMaybe rightToMaybe <$> replies -- TODO
+    pubreplies <- performEvent $ ffor pubreq $ \requests -> forM requests $ \(Some (r :: PublicRequest ext a)) -> liftJSM $ do
+      x <- f (ExtensionRequests_Public r :: ExtensionRequests ext a)
+      pure $ r :=> Identity x
+    BackgroundT $ lift $ tellEvent pubreplies
 
 rightToMaybe :: Either a b -> Maybe b
 rightToMaybe = \case
   Left {} -> Nothing
   Right a -> Just a
-
-data Api a where
-  Api_Message :: Value -> Api (Maybe Value)
-
-deriveJSONGADT ''Api
-deriveArgDict ''Api

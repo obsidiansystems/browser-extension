@@ -25,7 +25,7 @@ class HasStorage m where
   set :: Object -> m ()
   get :: JSString -> m (Maybe JSVal)
 
-instance MonadJSM m => HasStorage (BrowserT m) where
+instance MonadJSM m => HasStorage (BrowserT ext m) where
   set o = askBrowser >>= liftJSM . \case
     Browser_Firefox f -> void $ extSetImpl f o
     Browser_Chrome c -> void $ extSetImpl c o

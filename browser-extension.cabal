@@ -30,9 +30,12 @@ library
       base >= 4.12 && < 5
     , aeson
     , aeson-gadt-th
+    , constraints
     , constraints-extras
     , containers
     , data-default
+    , dependent-sum
+    , dependent-sum-aeson-orphans
     , ghcjs-dom
     , jsaddle
     , lens
