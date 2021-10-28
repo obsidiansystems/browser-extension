@@ -71,37 +71,37 @@ library
     TypeApplications
     TypeFamilies
 
-executable background
-  main-is: background.hs
-  build-depends:
-     base
-   , browser-extension
-   , reflex-dom
-  hs-source-dirs: src-bin
-  default-language: Haskell2010
-  ghc-options: -Wall
-
-executable popup
-  main-is: popup.hs
-  build-depends:
-     base
-   , browser-extension
-   , reflex-dom
-  hs-source-dirs: src-bin
-  default-language: Haskell2010
-  ghc-options: -Wall
-
-executable test
-  main-is: test.hs
-  build-depends:
-     base
-   , browser-extension
-   , jsaddle
-   , reflex-dom
-   , text
-  hs-source-dirs: src-bin
-  default-language: Haskell2010
-  ghc-options: -Wall
+-- executable background
+--   main-is: background.hs
+--   build-depends:
+--      base
+--    , browser-extension
+--    , reflex-dom
+--   hs-source-dirs: src-bin
+--   default-language: Haskell2010
+--   ghc-options: -Wall
+-- 
+-- executable popup
+--   main-is: popup.hs
+--   build-depends:
+--      base
+--    , browser-extension
+--    , reflex-dom
+--   hs-source-dirs: src-bin
+--   default-language: Haskell2010
+--   ghc-options: -Wall
+-- 
+-- executable test
+--   main-is: test.hs
+--   build-depends:
+--      base
+--    , browser-extension
+--    , jsaddle
+--    , reflex-dom
+--    , text
+--   hs-source-dirs: src-bin
+--   default-language: Haskell2010
+--   ghc-options: -Wall
 
 source-repository head
   type: git
