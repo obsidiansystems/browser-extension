@@ -31,7 +31,7 @@ data Browser
   = Browser_Firefox JSVal
   | Browser_Chrome JSVal
 
-newtype BrowserT ext m a = BrowserT { unBrowserT :: ReaderT Browser m a }
+newtype BrowserT (pub :: * -> *) (priv :: * -> *) m a = BrowserT { unBrowserT :: ReaderT Browser m a }
   deriving
     ( Functor
     , Applicative
@@ -55,26 +55,26 @@ newtype BrowserT ext m a = BrowserT { unBrowserT :: ReaderT Browser m a }
     , HasDocument
     )
 
-instance PerformEvent t m => PerformEvent t (BrowserT ext m) where
-  type Performable (BrowserT ext m) = BrowserT ext (Performable m)
+instance PerformEvent t m => PerformEvent t (BrowserT pub priv m) where
+  type Performable (BrowserT pub priv m) = BrowserT pub priv (Performable m)
   performEvent e = BrowserT $ ReaderT $ \b ->
     performEvent $ ($ b) . runReaderT . unBrowserT <$> e
   performEvent_ e = BrowserT $ ReaderT $ \b ->
     performEvent_ $ ($ b) . runReaderT . unBrowserT <$> e
 
-instance Adjustable t m => Adjustable t (BrowserT ext m) where
+instance Adjustable t m => Adjustable t (BrowserT pub priv m) where
   runWithReplace a e = BrowserT $ runWithReplace (unBrowserT a) (unBrowserT <$> e)
   traverseDMapWithKeyWithAdjust f m e = BrowserT $ traverseDMapWithKeyWithAdjust (\k v -> unBrowserT $ f k v) m e
   traverseIntMapWithKeyWithAdjust f m e = BrowserT $ traverseIntMapWithKeyWithAdjust (\k v -> unBrowserT $ f k v) m e
   traverseDMapWithKeyWithAdjustWithMove f m e = BrowserT $ traverseDMapWithKeyWithAdjustWithMove (\k v -> unBrowserT $ f k v) m e
 
-instance PrimMonad m => PrimMonad (BrowserT ext m) where
-  type PrimState (BrowserT ext m) = PrimState m
+instance PrimMonad m => PrimMonad (BrowserT pub priv m) where
+  type PrimState (BrowserT pub priv m) = PrimState m
   primitive = lift . primitive
 
 runBrowserT
   :: MonadJSM m
-  => BrowserT ext m a
+  => BrowserT pub priv m a
   -> m a
 runBrowserT f = do
   b <- liftJSM getBrowser
@@ -84,8 +84,8 @@ runBrowserT f = do
 
 mapBrowserT
   :: (forall x. m x -> n x)
-  -> BrowserT ext m a
-  -> BrowserT ext n a
+  -> BrowserT pub priv m a
+  -> BrowserT pub priv n a
 mapBrowserT f (BrowserT x) = BrowserT $ mapReaderT f x
 
 class HasBrowser m where
@@ -96,5 +96,5 @@ unBrowser = \case
   Browser_Chrome c -> c
   Browser_Firefox f -> f
 
-instance Monad m => HasBrowser (BrowserT ext m) where
+instance Monad m => HasBrowser (BrowserT pub priv m) where
   askBrowser = BrowserT ask

@@ -90,7 +90,7 @@ tagRequests
   => Event t (RequesterData req)
   -> Event t [TaggedResponse]
   -> m ( Event t [TaggedRequest]
-       , Event t (RequesterData Identity)
+       , Event t (RequesterData (Either Text))
        )
 tagRequests req rsp = do
   rec (matchedReq, matchedRsp) <- matchResponseMapWithRequests enc req $
@@ -100,14 +100,10 @@ tagRequests req rsp = do
             _ -> Nothing)) matchedReq
   pure (wireReq, matchedRsp)
   where
-    enc :: forall a. req a -> (Value, Value -> Identity a)
+    enc :: forall a. req a -> (Value, Value -> Either Text a)
     enc r =
       ( whichever @ToJSON @req @a $ toJSON r
       , \x -> case has @FromJSON r $ fromJSON x of
-        Success s-> Identity s
-        Error e -> fixThisError e -- Left $ T.pack e
+        Success s-> Right s
+        Error e -> Left $ T.pack e
       )
-
-{-# WARNING fixThisError "This needs to be fixed" #-}
-fixThisError = error
-

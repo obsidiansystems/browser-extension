@@ -9,8 +9,10 @@
 {-# Language LambdaCase #-}
 {-# Language OverloadedStrings #-}
 {-# Language PolyKinds #-}
+{-# Language QuantifiedConstraints #-}
 {-# Language ScopedTypeVariables #-}
 {-# Language TypeApplications #-}
+{-# Language UndecidableInstances #-}
 
 module Web.Browser.Extension.Message
   ( onMessage
@@ -30,6 +32,7 @@ import qualified Data.Aeson as Aeson
 import Data.Aeson (Value)
 import qualified Data.Aeson as Aeson
 import Data.Constraint.Extras
+import Data.Constraint.Forall
 import Data.Proxy
 import Data.Some
 import qualified Data.Text as T
@@ -43,27 +46,27 @@ import JS.Extras.Object
 import Language.Javascript.JSaddle
 import Language.Javascript.JSaddle.Native.Internal (jsonValueToValue, valueToJSONValue)
 import Web.Browser.Extension
+import Reflex
 
-class HasSendMessage m where
+class HasSendMessage t private m | m -> private where
   -- | Send a message to a listening extension. Can be invoked from a content script or a popup.
-  sendMessage :: JSVal -> m JSVal
+  sendMessage :: Event t (private a) -> m (Event t (Either Text a))
 
-instance MonadJSM m => HasSendMessage (BrowserT ext m) where
-  sendMessage msgs = askBrowser >>= \case
-    Browser_Chrome b -> extSendMessage b msgs
-    Browser_Firefox b -> extSendMessage b msgs
-
-extSendMessage :: MonadJSM m => JSVal -> JSVal -> m JSVal
-extSendMessage browser msg = do
-  var <- liftIO newEmptyMVar
-  liftJSM
-    $ browser
-    ^. js runtime
-    ^. js2
-        ("sendMessage"::JSString)
-        msg
-        (fun $ \_ _ [rsp] -> liftIO $ putMVar var rsp)
-  liftIO (takeMVar var)
+instance (Extension public private, MonadJSM (Performable m), Reflex t, PerformEvent t m)
+  => HasSendMessage t private (BrowserT public private m) where
+  sendMessage (msgE :: Event t (private a)) = performEvent $ ffor msgE $ \msg -> do
+    req :: JSVal <- liftJSM $ jsonValueToValue $ Aeson.toJSON $ (ExtensionRequests_Internal msg :: ExtensionRequests public private a)
+    browser <- unBrowser <$> askBrowser
+    var <- liftIO newEmptyMVar
+    liftJSM
+      $ browser
+      ^. js runtime
+      ^. js2
+          ("sendMessage"::JSString)
+          req
+          (fun $ \_ _ [rsp] -> liftIO $ putMVar var rsp)
+    jsonReply <- liftJSM . valueToJSONValue =<< liftIO (takeMVar var)
+    pure $ resultToEither $ has @(Aeson.FromJSON) msg $ Aeson.fromJSON jsonReply
 
 resultToEither :: Aeson.Result a -> Either Text a
 resultToEither = \case
@@ -73,15 +76,15 @@ resultToEither = \case
 runtime :: JSString
 runtime = "runtime"
 
-class HasOnMessage ext m | m -> ext where
+class HasOnMessage public private m | m -> public private where
   -- | Install the onMessage listener. This should be used in the background page
   -- to handle messages sent by the content and popup pages.
-  onMessage :: (forall a. ExtensionRequests ext a -> JSM a) -> m ()
+  onMessage :: (forall a. ExtensionRequests public private a -> JSM a) -> m ()
 
-requestFromJSVal :: (Extension ext) => JSVal -> JSM (Aeson.Result (Some (ExtensionRequests ext)))
+requestFromJSVal :: (Extension pub priv) => JSVal -> JSM (Aeson.Result (Some (ExtensionRequests pub priv)))
 requestFromJSVal = fmap Aeson.fromJSON . valueToJSONValue
 
-instance (Extension ext, MonadJSM m) => HasOnMessage ext (BrowserT ext m) where
+instance (Extension pub priv, MonadJSM m) => HasOnMessage pub priv (BrowserT pub priv m) where
   onMessage f = do
     b <- askBrowser
     void $ liftJSM $ unBrowser b

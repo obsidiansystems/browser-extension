@@ -17,38 +17,40 @@ import Language.Javascript.JSaddle.Native.Internal
 -- import Web.Browser.Extension.Message
 
 class
-  ( Has FromJSON (PublicRequest d)
-  , Has ToJSON (PublicRequest d)
-  , forall a. ToJSON (PublicRequest d a)
-  , Has FromJSON (InternalRequest d)
-  , Has ToJSON (InternalRequest d)
-  , forall a. ToJSON (InternalRequest d a)
-  , ForallF ToJSON (InternalRequest d)
-  , FromJSON (Some (InternalRequest d))
-  , FromJSON (Some (PublicRequest d))
+  ( Has FromJSON publicRequest
+  , Has ToJSON publicRequest
+  , forall a. ToJSON (publicRequest a)
+  , ForallF ToJSON publicRequest
+  , FromJSON (Some publicRequest)
+  , Has FromJSON internalRequest
+  , Has ToJSON internalRequest
+  , forall a. ToJSON (internalRequest a)
+  , ForallF ToJSON internalRequest
+  , FromJSON (Some internalRequest)
   )
-  => Extension d where
-  -- | public requests come from web pages via content script. They should be untrusted by default
-  type PublicRequest d :: * -> *
-  -- | requests that are internal to the extension. note that any component with an onMessage handler, including a content script, can observe requests
-  type InternalRequest d :: * -> *
+  => Extension publicRequest internalRequest
 
-data ExtensionRequests ext a where
-  ExtensionRequests_Public :: PublicRequest ext a -> ExtensionRequests ext a
-  ExtensionRequests_Internal :: InternalRequest ext a -> ExtensionRequests ext a
+-- | public requests come from web pages via content script. They should be untrusted by default
+-- type PublicRequest d :: * -> *
+-- | requests that are internal to the extension. note that any component with an onMessage handler, including a content script, can observe requests
+-- type InternalRequest d :: * -> *
 
-instance (ArgDict c (PublicRequest d), ArgDict c (InternalRequest d)) => ArgDict c (ExtensionRequests d) where
-  type ConstraintsFor (ExtensionRequests d) c = (ConstraintsFor (PublicRequest d) c, ConstraintsFor (InternalRequest d) c)
+data ExtensionRequests public private a where
+  ExtensionRequests_Public :: public a -> ExtensionRequests public private a
+  ExtensionRequests_Internal :: private a -> ExtensionRequests public private a
+
+instance (ArgDict c public, ArgDict c private) => ArgDict c (ExtensionRequests public private) where
+  type ConstraintsFor (ExtensionRequests public private) c = (ConstraintsFor public c, ConstraintsFor private c)
   argDict = \case
     ExtensionRequests_Public x -> argDict x
     ExtensionRequests_Internal x -> argDict x
 
-instance (ToJSON (PublicRequest ext a), ToJSON (InternalRequest ext a)) => ToJSON (ExtensionRequests ext a) where
+instance (ToJSON (public a), ToJSON (private a)) => ToJSON (ExtensionRequests public private a) where
   toJSON = \case
     ExtensionRequests_Public x -> toJSON ("public"::Text, toJSON x)
     ExtensionRequests_Internal x -> toJSON ("private"::Text, toJSON x)
 
-instance (Extension ext) => FromJSON (Some (ExtensionRequests ext)) where
+instance (Extension public private) => FromJSON (Some (ExtensionRequests public private)) where
   parseJSON v = do
     (tag :: Text, rest) <- parseJSON v
     case tag of

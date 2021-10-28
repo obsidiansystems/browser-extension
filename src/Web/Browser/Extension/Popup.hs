@@ -7,6 +7,7 @@ import qualified JS.Extras.Object as Obj
 import Language.Javascript.JSaddle
 import Reflex.Dom.Core
 import qualified Web.Browser.Extension.Storage as Store
+import qualified Web.Browser.Extension.Message as Message
 import JS.Extras.Browser
 import Data.Functor.Identity
 
