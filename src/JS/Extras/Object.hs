@@ -1,4 +1,7 @@
-{-| Description: Constructing and manipulating javascript objects -}
+{-|
+  Description:
+    Constructing and manipulating javascript objects
+-}
 module JS.Extras.Object where
 
 import Control.Monad
@@ -18,6 +21,7 @@ toObject args = liftJSM $ do
   mapM_ mk args
   pure o
 
+-- | Turns a javascript Object into a list of keys and values
 fromObject :: MonadJSM m => Object -> m [(JSString, JSVal)]
 fromObject o = liftJSM $ do
   keys <- listProps o
@@ -25,16 +29,17 @@ fromObject o = liftJSM $ do
     v <- unsafeGetProp k o
     pure (k, v)
 
+-- | A function that does nothing
 doNothing :: JSCallAsFunction
 doNothing = fun $ \_ _ _ -> pure ()
 
+-- | Lookup a key in an object. Treats both @null@s and @undefined@s as
+-- 'Nothing'
 lookup :: MonadJSM m => JSString -> Object -> m (Maybe JSVal)
-lookup k o = liftJSM $ do
-  result <- getProp k o
-  resultIsUndefined <- valIsUndefined result
-  resultIsNull <- valIsNull result
-  pure $ if resultIsUndefined || resultIsNull then Nothing else Just result
+lookup k o = liftJSM $ toMaybe =<< getProp k o
 
+-- | Wraps a javascript value in 'Maybe', treating @undefined@ and @null@ as
+-- 'Nothing'
 toMaybe :: MonadJSM m => JSVal -> m (Maybe JSVal)
 toMaybe a = liftJSM $ do
   resultIsUndefined <- valIsUndefined a

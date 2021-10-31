@@ -1,3 +1,13 @@
+{-|
+  Description:
+    Tag requests with an index that is preserved by the responder. This allows
+    requests and responses to be matched in circumstances where the protocol
+    doesn't itself provide that information. When using XHR, for example, you
+    know that a response belongs to a particular request because it's a field
+    of the same XMLHttpRequest object. With websockets, on the other hand, you
+    have a stream of requests and a stream of responses with no inherent
+    matching mechanism.
+-}
 module Reflex.Requester.Tagged
   ( TaggedRequest (..)
   , TaggedResponse (..)
@@ -7,8 +17,8 @@ module Reflex.Requester.Tagged
 
 import Control.Monad.Fix (MonadFix)
 import Data.Aeson
-import Data.Constraint.Forall
 import Data.Constraint.Extras
+import Data.Constraint.Forall
 import qualified Data.Map as Map
 import Data.Some
 import qualified Data.Text as T
@@ -60,10 +70,9 @@ mkTaggedResponse (TaggedRequest reqId v) f = case fromJSON v of
 --
 -- This function is provided so that you can use a single websocket for
 -- multiple purposes without reimplementing the functionality of
--- 'performWebSocketRequests'. For instance, you might have a websocket split
--- into two "channels," one for these tagged API requests and another for data
--- being pushed from the server.
---
+-- 'Reflex.Dom.GadtApi.WebSocket.performWebSocketRequests'. For instance, you
+-- might have a websocket split into two "channels," one for these tagged API
+-- requests and another for data being pushed from the server.
 tagRequests
   :: forall req t m.
      ( Applicative m

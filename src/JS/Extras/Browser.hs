@@ -2,15 +2,15 @@
 {-# Language UndecidableInstances #-}
 module JS.Extras.Browser where
 
+import Control.Monad.Fix
+import Control.Monad.IO.Class
 import Control.Monad.Primitive
+import Control.Monad.Ref
+import Control.Monad.Trans
 import Control.Monad.Trans.Reader
 import Language.Javascript.JSaddle
 import Reflex.Dom.Core
-import Control.Monad.Fix
 import Reflex.Host.Class
-import Control.Monad.IO.Class
-import Control.Monad.Ref
-import Control.Monad.Trans
 
 getBrowser :: JSM (Maybe Browser)
 getBrowser = do
