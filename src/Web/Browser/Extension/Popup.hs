@@ -1,5 +1,3 @@
-{-# Language FlexibleContexts #-}
-{-# Language OverloadedStrings #-}
 module Web.Browser.Extension.Popup where
 
 import Control.Monad.Fix

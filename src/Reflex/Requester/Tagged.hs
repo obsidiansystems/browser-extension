@@ -1,13 +1,3 @@
--- {-# LANGUAGE DeriveGeneric #-}
--- {-# LANGUAGE FlexibleContexts #-}
--- {-# LANGUAGE LambdaCase #-}
--- {-# LANGUAGE QuantifiedConstraints #-}
--- {-# LANGUAGE RankNTypes #-}
--- {-# LANGUAGE RecursiveDo #-}
--- {-# LANGUAGE ScopedTypeVariables #-}
--- {-# LANGUAGE TypeApplications #-}
--- {-# LANGUAGE TypeFamilies #-}
--- {-# LANGUAGE UndecidableInstances #-}
 module Reflex.Requester.Tagged
   ( TaggedRequest (..)
   , TaggedResponse (..)
@@ -19,8 +9,6 @@ import Control.Monad.Fix (MonadFix)
 import Data.Aeson
 import Data.Constraint.Forall
 import Data.Constraint.Extras
-import Data.Functor.Identity
-import Data.Map (Map)
 import qualified Data.Map as Map
 import Data.Some
 import qualified Data.Text as T

@@ -5,16 +5,10 @@
 module Web.Browser.Extension where
 
 import Data.Aeson
-import qualified Data.Aeson as Aeson
-import Data.Aeson.GADT.TH
 import Data.Constraint.Extras
 import Data.Constraint.Forall
-import Data.Proxy
 import Data.Some
 import Data.Text (Text)
-import Language.Javascript.JSaddle
-import Language.Javascript.JSaddle.Native.Internal
--- import Web.Browser.Extension.Message
 
 class
   ( Has FromJSON publicRequest
@@ -29,11 +23,6 @@ class
   , FromJSON (Some internalRequest)
   )
   => Extension publicRequest internalRequest
-
--- | public requests come from web pages via content script. They should be untrusted by default
--- type PublicRequest d :: * -> *
--- | requests that are internal to the extension. note that any component with an onMessage handler, including a content script, can observe requests
--- type InternalRequest d :: * -> *
 
 data ExtensionRequests public private a where
   ExtensionRequests_Public :: public a -> ExtensionRequests public private a
@@ -62,20 +51,6 @@ instance (Extension public private) => FromJSON (Some (ExtensionRequests public 
         return (Some (ExtensionRequests_Internal x))
       _ -> fail "Request appears neither public nor private"
 
--- runBackground
---   :: forall ext m. (Extension ext, HasOnMessage m)
---   => Proxy ext
---   -> (forall x. PublicRequest ext x -> JSM x)
---   -> (forall x. InternalRequest ext x -> JSM x)
---   -> m ()
--- runBackground _ pub priv = onMessage $ \v -> do
---   jsonValue :: Aeson.Value <- valueToJSONValue v
---   let reqs :: Aeson.Result (Some (ExtensionRequests ext)) = fromJSON jsonValue
---   case reqs of
---     Aeson.Success (Some x) -> do
---       has @ToJSON x $ jsonValueToValue =<< Aeson.toJSON <$> f x
---   where
---     f :: ExtensionRequests ext a -> JSM a
---     f = \case
---       ExtensionRequests_Public r -> pub r
---       ExtensionRequests_Internal r -> priv r
+{-# WARNING fixThisError "Found a call to \"error\" that needs more graceful handling." #-}
+fixThisError :: String -> a
+fixThisError = error

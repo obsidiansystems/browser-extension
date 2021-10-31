@@ -59,8 +59,10 @@ library
     DeriveFunctor
     FlexibleContexts
     FlexibleInstances
+    FunctionalDependencies
     GADTs
     GeneralizedNewtypeDeriving
+    KindSignatures
     LambdaCase
     MultiParamTypeClasses
     MultiWayIf
@@ -69,6 +71,7 @@ library
     RankNTypes
     RecursiveDo
     ScopedTypeVariables
+    TemplateHaskell
     TypeApplications
     TypeFamilies
 

@@ -1,45 +1,22 @@
 {-# Language CPP #-}
-{-# Language DataKinds #-}
-{-# Language FlexibleInstances #-}
-{-# Language GADTs #-}
-{-# Language GeneralizedNewtypeDeriving #-}
-{-# Language KindSignatures #-}
-{-# Language MultiParamTypeClasses #-}
 {-# Language PolyKinds #-}
-{-# Language RankNTypes #-}
-{-# Language RecursiveDo #-}
-{-# Language ScopedTypeVariables #-}
-{-# Language TemplateHaskell #-}
-{-# Language TypeApplications #-}
-{-# Language TypeFamilies #-}
 {-# Language UndecidableInstances #-}
 module Web.Browser.Extension.Simulator where
 
-import Control.Concurrent.MVar
-import Data.Proxy
 import Control.Lens ((^.))
 import Control.Monad
 import Control.Monad.Fix
 import Control.Monad.IO.Class
-import Control.Monad.Primitive
 import Control.Monad.Ref
 import Control.Monad.Trans
 import Control.Monad.Trans.Reader
-import Data.Aeson
-import qualified Data.Aeson as Aeson
-import Data.Aeson.GADT.TH
-import Data.Constraint.Extras
-import Data.Constraint.Extras.TH
-import Data.Constraint.Forall
 import Data.Dependent.Sum
 import Data.Dependent.Sum.Orphans ()
 import Data.Functor.Identity
 import Data.Some
 import Data.Text (Text)
-import JS.Extras.Browser
 import qualified JS.Extras.Object as Obj
 import Language.Javascript.JSaddle
-import Language.Javascript.JSaddle.Native.Internal
 import Reflex
 import Reflex.Dom.Core hiding (Value)
 import Reflex.Host.Class
@@ -225,7 +202,7 @@ runSimulation
   -> PopupT t priv m c
   -> m (Event t Text)
 runSimulation icon bg pg pop = divClass "browser" $ do
-  rec (launch, req) <- divClass "title-bar" $ do
+  rec (popupToggle, req) <- divClass "title-bar" $ do
         divClass "wm-button-container " $ divClass "wm-buttons" blank
         divClass "address-bar" blank
         divClass "extensions" $ do
@@ -237,8 +214,8 @@ runSimulation icon bg pg pop = divClass "browser" $ do
           pure (launch, switch $ current popupOut)
       (_, pubreq) <- divClass "page" $ runPageT pg pubrsp
       (taggedReq, rawRsp) <- tagRequests req rsp
-      ((a, rsp), pubrsp) <- runBackgroundT bg pubreq taggedReq
-  pure $ ffor (updated launch) $ \case
+      ((_, rsp), pubrsp) <- runBackgroundT bg pubreq taggedReq
+  pure $ ffor (updated popupToggle) $ \case
     True -> "User opened the extension popup by clicking the icon"
     False -> "User closed the extension popup by clicking the icon"
 
@@ -250,27 +227,27 @@ getItem = "getItem"
 
 instance MonadJSM m => HasStorage (BackgroundT t pub priv m) where
   set o = liftJSM $ do
-    localStorage <- jsg window ^. js localStorage
+    ls <- jsg window ^. js localStorage
     items <- Obj.fromObject o
-    forM_ items $ \(k, v) -> localStorage ^. js2 setItem k v
+    forM_ items $ \(k, v) -> ls ^. js2 setItem k v
   get k = liftJSM $ do
     a <- jsg window ^. js localStorage ^. js1 getItem k
     Obj.toMaybe a
 
 instance MonadJSM m => HasStorage (PopupT t priv m) where
   set o = liftJSM $ do
-    localStorage <- jsg window ^. js localStorage
+    ls <- jsg window ^. js localStorage
     items <- Obj.fromObject o
-    forM_ items $ \(k, v) -> localStorage ^. js2 setItem k v
+    forM_ items $ \(k, v) -> ls ^. js2 setItem k v
   get k = liftJSM $ do
     a <- jsg window ^. js localStorage ^. js1 getItem k
     Obj.toMaybe a
 
 instance MonadJSM m => HasStorage (PerformablePopupT m) where
   set o = liftJSM $ do
-    localStorage <- jsg window ^. js localStorage
+    ls <- jsg window ^. js localStorage
     items <- Obj.fromObject o
-    forM_ items $ \(k, v) -> localStorage ^. js2 setItem k v
+    forM_ items $ \(k, v) -> ls ^. js2 setItem k v
   get k = liftJSM $ do
     a <- jsg window ^. js localStorage ^. js1 getItem k
     Obj.toMaybe a

@@ -4,14 +4,6 @@
     <https://developer.chrome.com/docs/extensions/mv2/messaging/ here>.
 -}
 {-# Language CPP #-}
-{-# Language FunctionalDependencies #-}
-{-# Language JavaScriptFFI #-}
-{-# Language LambdaCase #-}
-{-# Language OverloadedStrings #-}
-{-# Language PolyKinds #-}
-{-# Language QuantifiedConstraints #-}
-{-# Language ScopedTypeVariables #-}
-{-# Language TypeApplications #-}
 {-# Language UndecidableInstances #-}
 
 module Web.Browser.Extension.Message
@@ -29,11 +21,7 @@ import Control.Monad
 import Control.Monad.IO.Class
 import Control.Monad.Trans.Reader
 import qualified Data.Aeson as Aeson
-import Data.Aeson (Value)
-import qualified Data.Aeson as Aeson
 import Data.Constraint.Extras
-import Data.Constraint.Forall
-import Data.Proxy
 import Data.Some
 import qualified Data.Text as T
 import Data.Text (Text)
@@ -58,7 +46,7 @@ instance (Extension public private, MonadJSM (Performable m), Reflex t, PerformE
     req :: JSVal <- liftJSM $ jsonValueToValue $ Aeson.toJSON $ (ExtensionRequests_Internal msg :: ExtensionRequests public private a)
     browser <- unBrowser <$> askBrowser
     var <- liftIO newEmptyMVar
-    liftJSM
+    _ <- liftJSM
       $ browser
       ^. js runtime
       ^. js2
@@ -97,6 +85,7 @@ instance (Extension pub priv, MonadJSM m) => HasOnMessage pub priv (BrowserT pub
               response <- f v
               responseJS <- jsonValueToValue $ has @(Aeson.ToJSON) v $ Aeson.toJSON response
               void $ call sendResponse sendResponse responseJS
+            Aeson.Error err -> fixThisError err
           )
 
 -- | Post a message from a webpage to the content script

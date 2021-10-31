@@ -4,11 +4,7 @@
     <https://developer.chrome.com/docs/extensions/reference/storage/ here>.
 -}
 {-# Language CPP #-}
-{-# Language FlexibleContexts #-}
 {-# Language JavaScriptFFI #-}
-{-# Language LambdaCase #-}
-{-# Language ScopedTypeVariables #-}
-
 module Web.Browser.Extension.Storage
   ( HasStorage(..)
   ) where
