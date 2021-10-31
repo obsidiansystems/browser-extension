@@ -14,8 +14,10 @@ import Data.Dependent.Sum
 import Data.Dependent.Sum.Orphans ()
 import Data.Functor.Identity
 import Data.Some
+import qualified Data.Text as T
 import Data.Text (Text)
 import qualified JS.Extras.Object as Obj
+import JS.Extras.Window
 import Language.Javascript.JSaddle
 import Reflex
 import Reflex.Dom.Core hiding (Value)
@@ -219,11 +221,12 @@ runSimulation icon bg pg pop = divClass "browser" $ do
     True -> "User opened the extension popup by clicking the icon"
     False -> "User closed the extension popup by clicking the icon"
 
-window, localStorage, setItem, getItem :: JSString
+window, localStorage, setItem, getItem, open :: JSString
 window = "window"
 localStorage = "localStorage"
 setItem = "setItem"
 getItem = "getItem"
+open = "open"
 
 instance MonadJSM m => HasStorage (BackgroundT t pub priv m) where
   set o = liftJSM $ do
@@ -266,6 +269,17 @@ instance (Monad m, MonadJSM (Performable m), PerformEvent t m, Extension pub pri
 
 instance (Reflex t, Monad m) => HasSendMessage t priv (PopupT t priv m) where
   sendMessage (msg :: Event t (priv a)) = PopupT $ requesting msg
+
+instance (MonadJSM m) => HasCreateWindow (BackgroundT t pub priv m) where
+  createWindow w = do
+    let features = toJSString $ T.intercalate ","
+          [ "height=" <> T.pack (show $ _windowSpec_height w)
+          , "width=" <> T.pack (show $ _windowSpec_width w)
+          , case _windowSpec_type w of
+              WindowType_Normal -> "menubar,toolbar,location,status,resizable,scrollbars"
+              WindowType_Popup -> "menubar=no,toolbar=no,location=no,status=no,resizable=no,scrollbars=no"
+          ]
+    liftJSM $ void $ jsg window ^. js3 open (_windowSpec_url w) (_windowSpec_name w) features
 
 rightToMaybe :: Either a b -> Maybe b
 rightToMaybe = \case
