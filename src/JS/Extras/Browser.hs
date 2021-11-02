@@ -1,3 +1,7 @@
+{-|
+  Description:
+    Bindings for browser-specific runtimes.
+-}
 {-# Language CPP #-}
 {-# Language UndecidableInstances #-}
 module JS.Extras.Browser where
@@ -12,6 +16,7 @@ import Language.Javascript.JSaddle
 import Reflex.Dom.Core
 import Reflex.Host.Class
 
+-- | Determine whether the app is running on firefox or chrome.
 getBrowser :: JSM (Maybe Browser)
 getBrowser = do
   c <- jsg chrome
@@ -27,11 +32,14 @@ getBrowser = do
     chrome = "chrome"
     browser = "browser"
 
+-- | Supported browser types
 data Browser
   = Browser_Firefox JSVal
   | Browser_Chrome JSVal
 
-newtype BrowserT (pub :: * -> *) (priv :: * -> *) m a = BrowserT { unBrowserT :: ReaderT Browser m a }
+-- | The browser extension context
+newtype BrowserT (pub :: * -> *) (priv :: * -> *) m a
+  = BrowserT { unBrowserT :: ReaderT Browser m a }
   deriving
     ( Functor
     , Applicative
@@ -73,14 +81,11 @@ instance PrimMonad m => PrimMonad (BrowserT pub priv m) where
   primitive = lift . primitive
 
 runBrowserT
-  :: MonadJSM m
-  => BrowserT pub priv m a
+  :: Monad m
+  => Browser
+  -> BrowserT pub priv m a
   -> m a
-runBrowserT f = do
-  b <- liftJSM getBrowser
-  case b of
-    Nothing -> error "Unable to detect browser" -- TODO
-    Just b' -> runReaderT (unBrowserT f) b'
+runBrowserT b f = runReaderT (unBrowserT f) b
 
 mapBrowserT
   :: (forall x. m x -> n x)

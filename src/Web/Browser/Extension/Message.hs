@@ -33,8 +33,8 @@ import JS.Extras.Log
 import JS.Extras.Object
 import Language.Javascript.JSaddle
 import Language.Javascript.JSaddle.Native.Internal (jsonValueToValue, valueToJSONValue)
-import Web.Browser.Extension
 import Reflex
+import Web.Browser.Extension
 
 class HasSendMessage t private m | m -> private where
   -- | Send a message to a listening extension. Can be invoked from a content script or a popup.
@@ -43,7 +43,7 @@ class HasSendMessage t private m | m -> private where
 instance (Extension public private, MonadJSM (Performable m), Reflex t, PerformEvent t m)
   => HasSendMessage t private (BrowserT public private m) where
   sendMessage (msgE :: Event t (private a)) = performEvent $ ffor msgE $ \msg -> do
-    req :: JSVal <- liftJSM $ jsonValueToValue $ Aeson.toJSON $ (ExtensionRequests_Internal msg :: ExtensionRequests public private a)
+    req :: JSVal <- liftJSM $ jsonValueToValue $ Aeson.toJSON $ (Requests_Internal msg :: Requests public private a)
     browser <- unBrowser <$> askBrowser
     var <- liftIO newEmptyMVar
     _ <- liftJSM
@@ -67,9 +67,9 @@ runtime = "runtime"
 class HasOnMessage public private m | m -> public private where
   -- | Install the onMessage listener. This should be used in the background page
   -- to handle messages sent by the content and popup pages.
-  onMessage :: (forall a. ExtensionRequests public private a -> JSM a) -> m ()
+  onMessage :: (forall a. Requests public private a -> JSM a) -> m ()
 
-requestFromJSVal :: (Extension pub priv) => JSVal -> JSM (Aeson.Result (Some (ExtensionRequests pub priv)))
+requestFromJSVal :: (Extension pub priv) => JSVal -> JSM (Aeson.Result (Some (Requests pub priv)))
 requestFromJSVal = fmap Aeson.fromJSON . valueToJSONValue
 
 instance (Extension pub priv, MonadJSM m) => HasOnMessage pub priv (BrowserT pub priv m) where
@@ -85,7 +85,7 @@ instance (Extension pub priv, MonadJSM m) => HasOnMessage pub priv (BrowserT pub
               response <- f v
               responseJS <- jsonValueToValue $ has @(Aeson.ToJSON) v $ Aeson.toJSON response
               void $ call sendResponse sendResponse responseJS
-            Aeson.Error err -> fixThisError err
+            Aeson.Error err -> error err -- TODO
           )
 
 -- | Post a message from a webpage to the content script

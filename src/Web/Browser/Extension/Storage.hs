@@ -17,6 +17,7 @@ import JS.Extras.Browser
 import qualified JS.Extras.Object as Obj
 import Language.Javascript.JSaddle
 
+-- | Get and set stored values
 class HasStorage m where
   set :: Object -> m ()
   get :: JSString -> m (Maybe JSVal)

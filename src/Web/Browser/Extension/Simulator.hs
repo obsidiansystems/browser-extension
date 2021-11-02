@@ -47,7 +47,6 @@ newtype PageT t pub m a = PageT
     , MonadRef
     , MonadReflexCreateTrigger t
     , MonadSample t
-    -- , MonadTrans
     , NotReady t
     , PostBuild t
     , Prerender js t
@@ -79,7 +78,6 @@ newtype PopupT t priv m a = PopupT
     , MonadRef
     , MonadReflexCreateTrigger t
     , MonadSample t
-    -- , MonadTrans
     , NotReady t
     , PostBuild t
     , Prerender js t
@@ -108,7 +106,6 @@ newtype PerformablePopupT m a = PerformablePopupT { runPerformablePopupT :: m a 
     , MonadRef
     , MonadReflexCreateTrigger t
     , MonadSample t
-    -- , MonadTrans
     , NotReady t
     , PostBuild t
     , Prerender js t
@@ -148,7 +145,6 @@ newtype BackgroundT t pub priv m a = BackgroundT
     , MonadRef
     , MonadReflexCreateTrigger t
     , MonadSample t
-    -- , MonadTrans
     , NotReady t
     , PerformEvent t
     , PostBuild t
@@ -260,10 +256,10 @@ instance (Monad m, MonadJSM (Performable m), PerformEvent t m, Extension pub pri
     (req, pubreq) <- BackgroundT $ lift $ lift ask
     replies <- performEvent $ ffor req $ \requests -> forM requests $ \r -> liftJSM $
       mkTaggedResponse r $ \(v :: priv a) ->
-        f (ExtensionRequests_Internal v :: ExtensionRequests pub priv a)
-    BackgroundT $ tellEvent $ fmapMaybe rightToMaybe <$> replies -- TODO
+        f (Requests_Internal v :: Requests pub priv a)
+    BackgroundT $ tellEvent $ fmapMaybe rightToMaybe <$> replies
     pubreplies <- performEvent $ ffor pubreq $ \requests -> forM requests $ \(Some (r :: pub a)) -> liftJSM $ do
-      x <- f (ExtensionRequests_Public r :: ExtensionRequests pub priv a)
+      x <- f (Requests_Public r :: Requests pub priv a)
       pure $ r :=> Identity x
     BackgroundT $ lift $ tellEvent pubreplies
 
