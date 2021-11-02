@@ -17,6 +17,7 @@ extra-source-files:
 library
   exposed-modules:
     JS.Extras.Browser
+    JS.Extras.JSON
     JS.Extras.Log
     JS.Extras.Object
     JS.Extras.Window

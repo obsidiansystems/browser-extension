@@ -29,10 +29,10 @@ import GHCJS.DOM
 import GHCJS.DOM.EventM
 import GHCJS.DOM.WindowEventHandlers
 import JS.Extras.Browser
+import JS.Extras.JSON
 import JS.Extras.Log
 import JS.Extras.Object
 import Language.Javascript.JSaddle
-import Language.Javascript.JSaddle.Native.Internal (jsonValueToValue, valueToJSONValue)
 import Reflex
 import Web.Browser.Extension
 
@@ -43,7 +43,7 @@ class HasSendMessage t private m | m -> private where
 instance (Extension public private, MonadJSM (Performable m), Reflex t, PerformEvent t m)
   => HasSendMessage t private (BrowserT public private m) where
   sendMessage (msgE :: Event t (private a)) = performEvent $ ffor msgE $ \msg -> do
-    req :: JSVal <- liftJSM $ jsonValueToValue $ Aeson.toJSON $ (Requests_Internal msg :: Requests public private a)
+    req :: JSVal <- liftJSM $ jsValFromJSON $ Aeson.toJSON $ (Requests_Internal msg :: Requests public private a)
     browser <- unBrowser <$> askBrowser
     var <- liftIO newEmptyMVar
     _ <- liftJSM
@@ -53,8 +53,11 @@ instance (Extension public private, MonadJSM (Performable m), Reflex t, PerformE
           ("sendMessage"::JSString)
           req
           (fun $ \_ _ [rsp] -> liftIO $ putMVar var rsp)
-    jsonReply <- liftJSM . valueToJSONValue =<< liftIO (takeMVar var)
-    pure $ resultToEither $ has @(Aeson.FromJSON) msg $ Aeson.fromJSON jsonReply
+    jsonReply <- liftJSM . jsValToJSON =<< liftIO (takeMVar var)
+    pure $ case jsonReply of
+      Nothing -> Left "Unable to read value as JSON"
+      Just v -> resultToEither $
+        has @(Aeson.FromJSON) msg $ Aeson.fromJSON v
 
 resultToEither :: Aeson.Result a -> Either Text a
 resultToEither = \case
@@ -69,8 +72,13 @@ class HasOnMessage public private m | m -> public private where
   -- to handle messages sent by the content and popup pages.
   onMessage :: (forall a. Requests public private a -> JSM a) -> m ()
 
-requestFromJSVal :: (Extension pub priv) => JSVal -> JSM (Aeson.Result (Some (Requests pub priv)))
-requestFromJSVal = fmap Aeson.fromJSON . valueToJSONValue
+requestFromJSVal
+  :: (Extension pub priv)
+  => JSVal
+  -> JSM (Either Text (Some (Requests pub priv)))
+requestFromJSVal j = jsValToJSON j >>= \case
+  Nothing -> pure $ Left "requestFromJSVal: Unable to read value as JSON"
+  Just v -> pure $ resultToEither $ Aeson.fromJSON v
 
 instance (Extension pub priv, MonadJSM m) => HasOnMessage pub priv (BrowserT pub priv m) where
   onMessage f = do
@@ -81,11 +89,11 @@ instance (Extension pub priv, MonadJSM m) => HasOnMessage pub priv (BrowserT pub
       ^. js1 ("addListener"::JSString) (fun $ \_ _ [request, sender, sendResponse] -> do -- TODO sender
           req <- requestFromJSVal request
           case req of
-            Aeson.Success (Some v) -> do
+            Right (Some v) -> do
               response <- f v
-              responseJS <- jsonValueToValue $ has @(Aeson.ToJSON) v $ Aeson.toJSON response
+              responseJS <- jsValFromJSON $ has @(Aeson.ToJSON) v $ Aeson.toJSON response
               void $ call sendResponse sendResponse responseJS
-            Aeson.Error err -> error err -- TODO
+            Left err -> error $ T.unpack err -- TODO
           )
 
 -- | Post a message from a webpage to the content script
