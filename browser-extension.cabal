@@ -21,9 +21,7 @@ library
     JS.Extras.Object
     JS.Extras.Window
     Web.Browser.Extension
-    Web.Browser.Extension.Background
     Web.Browser.Extension.Message
-    Web.Browser.Extension.Popup
     Web.Browser.Extension.Simulator
     Web.Browser.Extension.Storage
     Reflex.Requester.Tagged
