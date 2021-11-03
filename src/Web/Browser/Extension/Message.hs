@@ -7,8 +7,7 @@
 {-# Language UndecidableInstances #-}
 
 module Web.Browser.Extension.Message
-  ( onMessage
-  , HasOnMessage
+  ( HasOnMessage(..)
   , HasSendMessage(..)
   , postMessage
   , onWindowMessage
@@ -26,11 +25,16 @@ import Language.Javascript.JSaddle
 import Reflex
 import Web.Browser.Extension.Interface
 
+-- | Class for things that can send a private message to another browser
+-- extension component. Typically this is a message from the popup to the
+-- background script.
 class HasSendMessage t private m | m -> private where
   -- | Send a message to a listening extension. Can be invoked from a content
   -- script or a popup.
   sendMessage :: Event t (private a) -> m (Event t (Either Text a))
 
+-- | Class for things that can receive and process an extension-private
+-- message. This is typically the background script.
 class HasOnMessage public private m | m -> public private where
   -- | Install the onMessage listener. This should be used in the background page
   -- to handle messages sent by the content and popup pages.

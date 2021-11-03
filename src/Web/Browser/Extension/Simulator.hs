@@ -1,7 +1,26 @@
+{-|
+  Description:
+    Simulate a browser extension.
+-}
 {-# Language CPP #-}
 {-# Language PolyKinds #-}
 {-# Language UndecidableInstances #-}
-module Web.Browser.Extension.Simulator where
+module Web.Browser.Extension.Simulator
+  (
+  -- * Running the simulator
+    runSimulation
+  -- * The test client webpage
+  , PageT(..)
+  , runPageT
+  -- * Extension popup
+  , PopupT(..)
+  , runPopupT
+  , PerformablePopupT(..)
+  -- * Extension background script
+  , BackgroundT(..)
+  , runBackgroundT
+  )
+  where
 
 import Control.Lens ((^.))
 import Control.Monad
@@ -28,6 +47,8 @@ import Web.Browser.Extension
 import Web.Browser.Extension.Message
 import Web.Browser.Extension.Storage
 
+-- | Represents a webpage that wants to communicate with a browser extension.
+-- This isn't technically part of the extension, but is useful for testing.
 newtype PageT t pub m a = PageT
   { unPageT ::
       EventWriterT t [Some pub]
@@ -60,6 +81,8 @@ instance (Adjustable t m, MonadHold t m, MonadFix m) => Adjustable t (PageT t pu
   traverseIntMapWithKeyWithAdjust f m e = PageT $ traverseIntMapWithKeyWithAdjust (\k v -> unPageT $ f k v) m e
   traverseDMapWithKeyWithAdjustWithMove f m e = PageT $ traverseDMapWithKeyWithAdjustWithMove (\k v -> unPageT $ f k v) m e
 
+-- | The popup that opens when a user clicks the extension icon. It
+-- communicates with the background script using the internal/private api.
 newtype PopupT t priv m a = PopupT
   { unPopupT ::
       RequesterT t priv (Either Text) m a
@@ -91,6 +114,9 @@ instance (Adjustable t m, MonadHold t m, MonadFix m) => Adjustable t (PopupT t p
   traverseIntMapWithKeyWithAdjust f m e = PopupT $ traverseIntMapWithKeyWithAdjust (\k v -> unPopupT $ f k v) m e
   traverseDMapWithKeyWithAdjustWithMove f m e = PopupT $ traverseDMapWithKeyWithAdjustWithMove (\k v -> unPopupT $ f k v) m e
 
+-- | Wrapper for 'PopupT's 'Performable' instance, allowing us to select a
+-- particular implementation for extension-specific functionality in
+-- 'performEvent' contexts.
 newtype PerformablePopupT m a = PerformablePopupT { runPerformablePopupT :: m a }
   deriving
     ( Functor
@@ -124,6 +150,7 @@ instance PerformEvent t m => PerformEvent t (PopupT t priv m) where
   performEvent = PopupT . performEvent . fmap runPerformablePopupT
   performEvent_ = PopupT . performEvent_ . fmap runPerformablePopupT
 
+-- | The background script, which handles both the public and private messaging apis.
 newtype BackgroundT t pub priv m a = BackgroundT
   { unBackgroundT
       :: EventWriterT t [TaggedResponse]
@@ -159,6 +186,7 @@ instance (Adjustable t m, MonadHold t m) => Adjustable t (BackgroundT t pub priv
   traverseIntMapWithKeyWithAdjust f m e = BackgroundT $ traverseIntMapWithKeyWithAdjust (\k v -> unBackgroundT $ f k v) m e
   traverseDMapWithKeyWithAdjustWithMove f m e = BackgroundT $ traverseDMapWithKeyWithAdjustWithMove (\k v -> unBackgroundT $ f k v) m e
 
+-- | Run the simulated test page
 runPageT
   :: (Monad m, Reflex t)
   => PageT t pub m a
@@ -166,6 +194,7 @@ runPageT
   -> m (a, Event t [Some pub])
 runPageT pg = runReaderT (runEventWriterT $ unPageT pg)
 
+-- | Run the simulated popup
 runPopupT
   :: (Monad m, Reflex t)
   => PopupT t priv m a
@@ -173,6 +202,7 @@ runPopupT
   -> m (a, Event t (RequesterData priv))
 runPopupT p = runRequesterT (unPopupT p)
 
+-- | Run the simulated background script
 runBackgroundT
   :: ( Monad m
      , Reflex t
@@ -182,9 +212,10 @@ runBackgroundT
   -> Event t [Some pub]
   -> Event t [TaggedRequest]
   -> m ((a, Event t [TaggedResponse]), Event t [DSum pub Identity])
-runBackgroundT b popupEvents pageEvents = 
+runBackgroundT b popupEvents pageEvents =
   runReaderT (runEventWriterT $ runEventWriterT $ unBackgroundT b) (pageEvents, popupEvents)
 
+-- | Run the browser extension simulator
 runSimulation
   :: forall t pub priv m a b c.
      ( Monad m

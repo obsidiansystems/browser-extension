@@ -1,3 +1,7 @@
+{-|
+  Description:
+    Platform-independent JSON-to-JSVal and JSVal-to-JSON functions
+-}
 {-# Language CPP #-}
 module JS.Extras.JSON where
 
@@ -7,6 +11,7 @@ import Language.Javascript.JSaddle
 import Language.Javascript.JSaddle.Native.Internal (jsonValueToValue, valueToJSONValue)
 #endif
 
+-- | Convert a JSON 'Value' to 'JSVal'
 jsValFromJSON :: Value -> JSM JSVal
 #ifdef ghcjs_HOST_OS
 jsValFromJSON = toJSVal
@@ -14,6 +19,7 @@ jsValFromJSON = toJSVal
 jsValFromJSON = jsonValueToValue
 #endif
 
+-- | Try to convert a 'JSVal' to a JSON 'Value'
 jsValToJSON :: JSVal -> JSM (Maybe Value)
 #ifdef ghcjs_HOST_OS
 jsValToJSON = fromJSVal

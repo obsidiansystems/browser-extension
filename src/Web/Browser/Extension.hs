@@ -1,3 +1,7 @@
+{-|
+  Description:
+    Class and instances for the browser extension when run as an actual extension bundle.
+-}
 {-# Language CPP #-}
 {-# Language UndecidableInstances #-}
 {-# Language UndecidableSuperClasses #-}
