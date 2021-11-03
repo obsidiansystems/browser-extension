@@ -2,7 +2,7 @@
 
 ## 0.1.0.0
 
-* WIP Simulate browser extension to support ghc-based development workflow
+* Simulate browser extension to support ghc-based development workflow
 
 ## 0.0.0.1
 

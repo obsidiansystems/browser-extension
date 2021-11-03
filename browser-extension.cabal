@@ -22,6 +22,7 @@ library
     JS.Extras.Object
     JS.Extras.Window
     Web.Browser.Extension
+    Web.Browser.Extension.Interface
     Web.Browser.Extension.Message
     Web.Browser.Extension.Simulator
     Web.Browser.Extension.Storage

@@ -4,10 +4,6 @@
 -}
 module JS.Extras.Window where
 
-import Control.Lens ((^.))
-import Control.Monad
-import JS.Extras.Browser
-import qualified JS.Extras.Object as Obj
 import Language.Javascript.JSaddle hiding (create)
 
 -- | Browser window configuration. See
@@ -36,21 +32,3 @@ windowType = \case
 -- | A class for things that can create windows
 class HasCreateWindow m where
   createWindow :: WindowSpec -> m ()
-
-instance MonadJSM m => HasCreateWindow (BrowserT pub priv m) where
-  createWindow spec = askBrowser >>= \b -> liftJSM $ do
-    let windows, create :: JSString
-        windows = "windows"
-        create = "create"
-    windowObj <- do
-      h <- toJSVal $ _windowSpec_height spec
-      w <- toJSVal $ _windowSpec_width spec
-      url <- toJSVal $ _windowSpec_url spec
-      winType <- toJSVal $ windowType $ _windowSpec_type spec
-      Obj.toObject
-        [ ("height" :: JSString, h)
-        , ("width", w)
-        , ("url", url)
-        , ("type", winType)
-        ]
-    void $ unBrowser b ^. js windows ^. js1 create windowObj
