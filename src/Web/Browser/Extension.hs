@@ -16,6 +16,7 @@ import Control.Concurrent.MVar
 import Control.Lens ((^.))
 import Control.Monad
 import Control.Monad.Fix
+import Control.Monad.FreshId
 import Control.Monad.IO.Class
 import Control.Monad.Primitive
 import Control.Monad.Ref
@@ -36,13 +37,14 @@ import Reflex.Host.Class
 import Web.Browser.Extension.Interface
 import Web.Browser.Extension.Log
 import Web.Browser.Extension.Message
+import Web.Browser.Extension.Popup
 import Web.Browser.Extension.Storage
 
 -- * Extension-in-Browser
 
 -- | The browser extension context
 newtype BrowserT (pub :: * -> *) (priv :: * -> *) m a
-  = BrowserT { unBrowserT :: ReaderT Browser m a }
+  = BrowserT { unBrowserT :: ReaderT Browser (FreshIdT m) a }
   deriving
     ( Functor
     , Applicative
@@ -57,7 +59,6 @@ newtype BrowserT (pub :: * -> *) (priv :: * -> *) m a
     , MonadRef
     , MonadReflexCreateTrigger t
     , MonadSample t
-    , MonadTrans
     , NotReady t
     , PostBuild t
     , Prerender js t
@@ -65,12 +66,8 @@ newtype BrowserT (pub :: * -> *) (priv :: * -> *) m a
     , HasDocument
     )
 
-instance PerformEvent t m => PerformEvent t (BrowserT pub priv m) where
-  type Performable (BrowserT pub priv m) = BrowserT pub priv (Performable m)
-  performEvent e = BrowserT $ ReaderT $ \b ->
-    performEvent $ ($ b) . runReaderT . unBrowserT <$> e
-  performEvent_ e = BrowserT $ ReaderT $ \b ->
-    performEvent_ $ ($ b) . runReaderT . unBrowserT <$> e
+instance MonadTrans (BrowserT pub priv) where
+  lift = BrowserT . lift . lift
 
 instance Adjustable t m => Adjustable t (BrowserT pub priv m) where
   runWithReplace a e = BrowserT $ runWithReplace (unBrowserT a) (unBrowserT <$> e)
@@ -82,16 +79,23 @@ instance PrimMonad m => PrimMonad (BrowserT pub priv m) where
   type PrimState (BrowserT pub priv m) = PrimState m
   primitive = lift . primitive
 
+instance PerformEvent t m => PerformEvent t (BrowserT pub priv m) where
+  type Performable (BrowserT pub priv m) = BrowserT pub priv (Performable m)
+  performEvent e = BrowserT $ ReaderT $ \b -> FreshIdT $ ReaderT $ \idref ->
+    performEvent $ ($ idref) . runReaderT . unFreshIdT . ($ b) . runReaderT . unBrowserT <$> e
+  performEvent_ e = BrowserT $ ReaderT $ \b -> FreshIdT $ ReaderT $ \idref ->
+    performEvent_ $ ($ idref) . runReaderT . unFreshIdT . ($ b) . runReaderT . unBrowserT <$> e
+
 -- | Run a browser extension
 runBrowserT
-  :: Monad m
+  :: MonadIO m
   => Browser
   -> BrowserT pub priv m a
   -> m a
-runBrowserT b f = runReaderT (unBrowserT f) b
+runBrowserT b f = runFreshIdT $ runReaderT (unBrowserT f) b
 
 instance Monad m => HasBrowser (BrowserT pub priv m) where
-  askBrowser = BrowserT ask
+  askBrowser = BrowserT $ ask
 
 instance MonadJSM m => HasStorage (BrowserT pub priv m) where
   set o = askBrowser >>= liftJSM . \case
@@ -137,22 +141,23 @@ instance MonadJSM m => HasCreateWindow (BrowserT pub priv m) where
 
 instance (Extension public private, MonadJSM (Performable m), Reflex t, PerformEvent t m)
   => HasSendMessage t private (BrowserT public private m) where
-  sendMessage (msgE :: Event t (private a)) = performEvent $ ffor msgE $ \msg -> do
-    req :: JSVal <- liftJSM $ jsValFromJSON $ Aeson.toJSON $ (Requests_Internal msg :: Requests public private a)
+  sendMessage (msgE :: Event t (private a)) = do
     browser <- unBrowser <$> askBrowser
-    var <- liftIO newEmptyMVar
-    _ <- liftJSM
-      $ browser
-      ^. js runtime
-      ^. js2
-          ("sendMessage"::JSString)
-          req
-          (fun $ \_ _ [rsp] -> liftIO $ putMVar var rsp)
-    jsonReply <- liftJSM . jsValToJSON =<< liftIO (takeMVar var)
-    pure $ case jsonReply of
-      Nothing -> Left "Unable to read value as JSON"
-      Just v -> resultToEither $
-        has @(Aeson.FromJSON) msg $ Aeson.fromJSON v
+    performEvent $ ffor msgE $ \msg -> do
+      req :: JSVal <- liftJSM $ jsValFromJSON $ Aeson.toJSON $ (Requests_Internal msg :: Requests public private a)
+      var <- liftIO newEmptyMVar
+      _ <- liftJSM
+        $ browser
+        ^. js runtime
+        ^. js2
+            ("sendMessage"::JSString)
+            req
+            (fun $ \_ _ [rsp] -> liftIO $ putMVar var rsp)
+      jsonReply <- liftJSM . jsValToJSON =<< liftIO (takeMVar var)
+      pure $ case jsonReply of
+        Nothing -> Left "Unable to read value as JSON"
+        Just v -> resultToEither $
+          has @(Aeson.FromJSON) msg $ Aeson.fromJSON v
 
 resultToEither :: Aeson.Result a -> Either Text a
 resultToEither = \case
@@ -187,3 +192,29 @@ requestFromJSVal j = jsValToJSON j >>= \case
   Just v -> pure $ resultToEither $ Aeson.fromJSON v
 
 instance (Monad m, HasLog t m) => HasLog t (BrowserT pub priv m)
+
+instance (PerformEvent t m, Reflex t, MonadJSM (Performable m)) => RequestPopup t (BrowserT pub priv m) where
+  requestPopup e = performEvent_ $ ffor e $ \popupId -> do
+    let spec = WindowSpec
+          { _windowSpec_height = 500
+          , _windowSpec_width = 250
+          , _windowSpec_url = case popupId of
+              Nothing -> "popup.html"
+              Just pid -> "popup.html?popupId=" <> freshIdToJSString pid
+          , _windowSpec_name = ""
+          , _windowSpec_type = WindowType_Popup
+          }
+    createWindow spec
+
+instance MonadJSM m => HasPopupId (BrowserT pub priv m) where
+  askPopupId = liftJSM $ do
+    loc <- jsg ("document" :: JSString)
+      ^. js ("location" :: JSString)
+      ^. js ("search" :: JSString)
+      ^. js1 ("substring" :: JSString) (1 :: Int)
+    urlSearchParams <- new (jsg ("URLSearchParams" :: JSString)) loc
+    result <- urlSearchParams ^. js1 ("get" :: JSString) ("popupId" :: JSString)
+    mval <- Obj.toMaybe result
+    case mval of
+      Nothing -> pure Nothing
+      Just v -> fmap (join . fmap freshIdFromJSString) $ (fromJSVal v :: JSM (Maybe JSString))

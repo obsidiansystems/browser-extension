@@ -1,5 +1,4 @@
 {-# Language CPP #-}
-{-# Language DefaultSignatures #-}
 {-# Language UndecidableInstances #-}
 {-|
   Description:
@@ -57,7 +56,7 @@ err = log . fmap (Log Level_Error)
 
 -- | Convenient info logger
 info :: (Reflex t, HasLog t m) => Event t Text -> m ()
-info = log . fmap (Log Level_Error)
+info = log . fmap (Log Level_Info)
 
 -- | Log something "immediately" (on post-build)
 logNow :: (PostBuild t m, HasLog t m) => Log -> m ()
