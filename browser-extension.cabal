@@ -13,6 +13,7 @@ category: Web
 extra-source-files:
   changelog.md
   readme.md
+  assets/simulator.css
 
 library
   exposed-modules:
