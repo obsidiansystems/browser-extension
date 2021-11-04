@@ -22,6 +22,8 @@ module Web.Browser.Extension.Simulator
   )
   where
 
+import Prelude hiding (log)
+
 import Control.Lens ((^.))
 import Control.Monad
 import Control.Monad.Fix
@@ -32,10 +34,13 @@ import Control.Monad.Trans.Reader
 import Data.Dependent.Sum
 import Data.Dependent.Sum.Orphans ()
 import Data.Functor.Identity
+import qualified Data.Map as Map
 import Data.Some
 import qualified Data.Text as T
 import Data.Text (Text)
+import GHCJS.DOM.Element
 import qualified JS.Extras.Object as Obj
+import Data.Time
 import JS.Extras.Window
 import Language.Javascript.JSaddle
 import Reflex
@@ -43,6 +48,7 @@ import Reflex.Dom.Core hiding (Value)
 import Reflex.Host.Class
 import Reflex.Requester.Tagged
 import Web.Browser.Extension
+import Web.Browser.Extension.Log
 
 import Web.Browser.Extension.Message
 import Web.Browser.Extension.Storage
@@ -75,11 +81,16 @@ newtype PageT t pub m a = PageT
     , HasDocument
     )
 
+instance MonadTrans (PageT t pub) where
+  lift = PageT . lift . lift
+
 instance (Adjustable t m, MonadHold t m, MonadFix m) => Adjustable t (PageT t pub m) where
   runWithReplace a e = PageT $ runWithReplace (unPageT a) (unPageT <$> e)
   traverseDMapWithKeyWithAdjust f m e = PageT $ traverseDMapWithKeyWithAdjust (\k v -> unPageT $ f k v) m e
   traverseIntMapWithKeyWithAdjust f m e = PageT $ traverseIntMapWithKeyWithAdjust (\k v -> unPageT $ f k v) m e
   traverseDMapWithKeyWithAdjustWithMove f m e = PageT $ traverseDMapWithKeyWithAdjustWithMove (\k v -> unPageT $ f k v) m e
+
+instance (Monad m, HasLog t m) => HasLog t (PageT t pub m)
 
 -- | The popup that opens when a user clicks the extension icon. It
 -- communicates with the background script using the internal/private api.
@@ -108,11 +119,17 @@ newtype PopupT t priv m a = PopupT
     , HasDocument
     )
 
+instance MonadTrans (PopupT t priv) where
+  lift f = PopupT $ lift f
+
 instance (Adjustable t m, MonadHold t m, MonadFix m) => Adjustable t (PopupT t priv m) where
   runWithReplace a e = PopupT $ runWithReplace (unPopupT a) (unPopupT <$> e)
   traverseDMapWithKeyWithAdjust f m e = PopupT $ traverseDMapWithKeyWithAdjust (\k v -> unPopupT $ f k v) m e
   traverseIntMapWithKeyWithAdjust f m e = PopupT $ traverseIntMapWithKeyWithAdjust (\k v -> unPopupT $ f k v) m e
   traverseDMapWithKeyWithAdjustWithMove f m e = PopupT $ traverseDMapWithKeyWithAdjustWithMove (\k v -> unPopupT $ f k v) m e
+
+instance (Monad m, HasLog t m) => HasLog t (PopupT t priv m)
+
 
 -- | Wrapper for 'PopupT's 'Performable' instance, allowing us to select a
 -- particular implementation for extension-specific functionality in
@@ -139,6 +156,9 @@ newtype PerformablePopupT m a = PerformablePopupT { runPerformablePopupT :: m a 
     , HasDocument
     )
 
+instance MonadTrans PerformablePopupT where
+  lift = PerformablePopupT
+
 instance (Adjustable t m, MonadHold t m, MonadFix m) => Adjustable t (PerformablePopupT m) where
   runWithReplace a e = PerformablePopupT $ runWithReplace (runPerformablePopupT a) (runPerformablePopupT <$> e)
   traverseDMapWithKeyWithAdjust f m e = PerformablePopupT $ traverseDMapWithKeyWithAdjust (\k v -> runPerformablePopupT $ f k v) m e
@@ -150,7 +170,10 @@ instance PerformEvent t m => PerformEvent t (PopupT t priv m) where
   performEvent = PopupT . performEvent . fmap runPerformablePopupT
   performEvent_ = PopupT . performEvent_ . fmap runPerformablePopupT
 
--- | The background script, which handles both the public and private messaging apis.
+instance (Monad m, HasLog t m) => HasLog t (PerformablePopupT m)
+
+-- | The background script, which handles both the public and private messaging
+-- apis.
 newtype BackgroundT t pub priv m a = BackgroundT
   { unBackgroundT
       :: EventWriterT t [TaggedResponse]
@@ -180,11 +203,16 @@ newtype BackgroundT t pub priv m a = BackgroundT
     , HasDocument
     )
 
+instance MonadTrans (BackgroundT t pub priv) where
+  lift = BackgroundT . lift . lift . lift
+
 instance (Adjustable t m, MonadHold t m) => Adjustable t (BackgroundT t pub priv m) where
   runWithReplace a e = BackgroundT $ runWithReplace (unBackgroundT a) (unBackgroundT <$> e)
   traverseDMapWithKeyWithAdjust f m e = BackgroundT $ traverseDMapWithKeyWithAdjust (\k v -> unBackgroundT $ f k v) m e
   traverseIntMapWithKeyWithAdjust f m e = BackgroundT $ traverseIntMapWithKeyWithAdjust (\k v -> unBackgroundT $ f k v) m e
   traverseDMapWithKeyWithAdjustWithMove f m e = BackgroundT $ traverseDMapWithKeyWithAdjustWithMove (\k v -> unBackgroundT $ f k v) m e
+
+instance (Monad m, HasLog t m) => HasLog t (BackgroundT t pub priv m)
 
 -- | Run the simulated test page
 runPageT
@@ -217,36 +245,58 @@ runBackgroundT b popupEvents pageEvents =
 
 -- | Run the browser extension simulator
 runSimulation
-  :: forall t pub priv m a b c.
-     ( Monad m
+  :: ( Monad m
      , Reflex t
      , MonadFix m
      , MonadHold t m
      , DomBuilder t m
      , Extension pub priv
+     , PerformEvent t m
+     , MonadIO (Performable m)
+     , DomRenderHook t m
+     , IsElement (RawElement (DomBuilderSpace m))
      )
   => Text -- ^ Extension icon src
-  -> BackgroundT t pub priv m a
-  -> PageT t pub m b
-  -> PopupT t priv m c
-  -> m (Event t Text)
-runSimulation icon bg pg pop = divClass "browser" $ do
-  rec (popupToggle, req) <- divClass "title-bar" $ do
-        divClass "wm-button-container " $ divClass "wm-buttons" blank
-        divClass "address-bar" blank
-        divClass "extensions" $ do
-          launch <- toggle False <=< fmap (domEvent Click . fst) $ elAttr' "a" ("class" =: "extension-launcher") $
-            elAttr "img" ("src" =: icon) blank
-          popupOut <- widgetHold (pure never) $ ffor (updated launch) $ \case
-            True -> fmap snd $ divClass "extension" $ runPopupT pop rawRsp
-            False -> pure never
-          pure (launch, switch $ current popupOut)
-      (_, pubreq) <- divClass "page" $ runPageT pg pubrsp
-      (taggedReq, rawRsp) <- tagRequests req rsp
-      ((_, rsp), pubrsp) <- runBackgroundT bg pubreq taggedReq
-  pure $ ffor (updated popupToggle) $ \case
-    True -> "User opened the extension popup by clicking the icon"
-    False -> "User closed the extension popup by clicking the icon"
+  -> BackgroundT t pub priv (Logger t m) a
+  -> PageT t pub (Logger t m) b
+  -> PopupT t priv (Logger t m) c
+  -> m ()
+runSimulation icon bg pg pop = divClass "container" $ do
+  (_, simEvent) <- runLogger $ divClass "browser" $ do
+    rec req <- divClass "title-bar" $ do
+          divClass "wm-button-container " $ divClass "wm-buttons" blank
+          divClass "address-bar" blank
+          divClass "extensions" $ do
+            launch <- toggle False <=< fmap (domEvent Click . fst) $ elAttr' "a" ("class" =: "extension-launcher") $
+              elAttr "img" ("src" =: icon) blank
+            popupOut <- widgetHold (pure never) $ ffor (updated launch) $ \case
+              True -> fmap snd $ divClass "extension" $ runPopupT pop rawRsp
+              False -> pure never
+            pure $ switch $ current popupOut
+        (_, pubreq) <- divClass "page" $ runPageT pg pubrsp
+        (taggedReq, rawRsp) <- tagRequests req rsp
+        ((_, rsp), pubrsp) <- runBackgroundT bg pubreq taggedReq
+    pure ()
+  divClass "popups" blank
+  rec (logContainer, _) <- elAttr' "div" ("class" =: "log") $ do
+        stampedEvents <- performEvent $ ffor simEvent $ \e -> do
+          t <- liftIO getCurrentTime
+          pure $ Map.singleton t $ Just e
+        let renderHook container domAction = do
+              result <- domAction
+              h <- getScrollHeight $ _element_raw container
+              setScrollTop (_element_raw container) h
+              return result
+        _ <- withRenderHook (renderHook logContainer) $
+          listHoldWithKey Map.empty stampedEvents $ \k v ->
+            forM_ v $ \msg -> divClass "log-entry" $ do
+              timestamp k
+              elClass "span" "log-message" $ text $ displayWithLevel msg
+        pure ()
+  pure ()
+  where
+    timestamp t = elClass "span" "timestamp" $
+      text $ T.pack $ formatTime defaultTimeLocale "%R" t
 
 window, localStorage, setItem, getItem, open :: JSString
 window = "window"

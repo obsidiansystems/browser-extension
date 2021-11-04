@@ -23,6 +23,7 @@ library
     JS.Extras.Window
     Web.Browser.Extension
     Web.Browser.Extension.Interface
+    Web.Browser.Extension.Log
     Web.Browser.Extension.Message
     Web.Browser.Extension.Simulator
     Web.Browser.Extension.Storage
@@ -47,6 +48,7 @@ library
     , reflex-dom-core
     , some
     , text
+    , time
     , transformers
   if impl(ghcjs)
     build-depends: ghcjs-base

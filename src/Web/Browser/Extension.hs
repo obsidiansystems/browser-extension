@@ -34,6 +34,7 @@ import Language.Javascript.JSaddle hiding (create)
 import Reflex.Dom.Core hiding (tag)
 import Reflex.Host.Class
 import Web.Browser.Extension.Interface
+import Web.Browser.Extension.Log
 import Web.Browser.Extension.Message
 import Web.Browser.Extension.Storage
 
@@ -58,7 +59,6 @@ newtype BrowserT (pub :: * -> *) (priv :: * -> *) m a
     , MonadSample t
     , MonadTrans
     , NotReady t
-    -- , PerformEvent t
     , PostBuild t
     , Prerender js t
     , TriggerEvent t
@@ -157,7 +157,7 @@ instance (Extension public private, MonadJSM (Performable m), Reflex t, PerformE
 resultToEither :: Aeson.Result a -> Either Text a
 resultToEither = \case
   Aeson.Success a -> Right a
-  Aeson.Error err -> Left (T.pack err)
+  Aeson.Error e -> Left (T.pack e)
 
 runtime :: JSString
 runtime = "runtime"
@@ -175,7 +175,7 @@ instance (Extension pub priv, MonadJSM m) => HasOnMessage pub priv (BrowserT pub
               response <- f v
               responseJS <- jsValFromJSON $ has @(Aeson.ToJSON) v $ Aeson.toJSON response
               void $ call sendResponse sendResponse responseJS
-            Left err -> error $ T.unpack err -- TODO
+            Left e -> error $ T.unpack e -- TODO
           )
 
 requestFromJSVal
@@ -185,3 +185,5 @@ requestFromJSVal
 requestFromJSVal j = jsValToJSON j >>= \case
   Nothing -> pure $ Left "requestFromJSVal: Unable to read value as JSON"
   Just v -> pure $ resultToEither $ Aeson.fromJSON v
+
+instance (Monad m, HasLog t m) => HasLog t (BrowserT pub priv m)
