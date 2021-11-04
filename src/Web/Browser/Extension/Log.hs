@@ -59,6 +59,28 @@ err = log . fmap (Log Level_Error)
 info :: (Reflex t, HasLog t m) => Event t Text -> m ()
 info = log . fmap (Log Level_Error)
 
+-- | Log something "immediately" (on post-build)
+logNow :: (PostBuild t m, HasLog t m) => Log -> m ()
+logNow l = do
+  pb <- getPostBuild
+  log $ l <$ pb
+
+-- | Log a debug message on post-build
+debugNow :: (PostBuild t m, HasLog t m) => Text -> m ()
+debugNow = logNow . Log Level_Debug
+
+-- | Log a warning message on post-build
+warnNow :: (PostBuild t m, HasLog t m) => Text -> m ()
+warnNow = logNow . Log Level_Warning
+
+-- | Log an error message on post-build
+errNow :: (PostBuild t m, HasLog t m) => Text -> m ()
+errNow = logNow . Log Level_Error
+
+-- | Log an info message on post-build
+infoNow :: (PostBuild t m, HasLog t m) => Text -> m ()
+infoNow = logNow . Log Level_Info
+
 -- | Convert a log level to a text prefix
 levelPrefix :: Level -> Text
 levelPrefix = \case
