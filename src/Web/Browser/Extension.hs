@@ -29,6 +29,7 @@ import Data.Text (Text)
 import qualified Data.Text as T
 import JS.Extras.Browser
 import JS.Extras.JSON
+import JS.Extras.Log
 import qualified JS.Extras.Object as Obj
 import JS.Extras.Window
 import Language.Javascript.JSaddle hiding (create)
@@ -191,7 +192,9 @@ requestFromJSVal j = jsValToJSON j >>= \case
   Nothing -> pure $ Left "requestFromJSVal: Unable to read value as JSON"
   Just v -> pure $ resultToEither $ Aeson.fromJSON v
 
-instance (Monad m, HasLog t m) => HasLog t (BrowserT pub priv m)
+instance (MonadJSM (Performable m), PerformEvent t m)
+  => HasLog t (BrowserT pub priv m) where
+  log = performEvent_ . fmap (liftJSM . consoleLog . displayWithLevel)
 
 instance (PerformEvent t m, Reflex t, MonadJSM (Performable m)) => RequestPopup t (BrowserT pub priv m) where
   requestPopup e = performEvent_ $ ffor e $ \popupId -> do
