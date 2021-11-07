@@ -7,7 +7,8 @@ let
 in
   { extension = pkgs.runCommand "mk-extension" {} ''
       mkdir $out
-      ln -s ${hsPkgs}/bin/*.jsexe $out/
+      ln -s ${hsPkgs}/bin/ghcjs-test-background.jsexe $out/background.jsexe
+      ln -s ${hsPkgs}/bin/ghcjs-test-popup.jsexe $out/popup.jsexe
       cp ${manifest} $out/manifest.json
       cp ${./assets/content.js} $out/content.js
       ln -s ${images} $out/images

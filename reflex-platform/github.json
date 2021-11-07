@@ -1,7 +1,8 @@
 {
   "owner": "reflex-frp",
   "repo": "reflex-platform",
+  "branch": "develop",
   "private": false,
-  "rev": "1aba6f367982bd6dd78ec2fda75ab246a62d32c5",
-  "sha256": "137vg6i8yy4lp6rz4wbvvhfcc9d9qf7j1b3fnng3r7sj63k7j664"
+  "rev": "931cabb40f77a530724bff6aeefacebf550c2495",
+  "sha256": "1gw6a2iafd15ph3jx5r5qwsih4ljiifq3iiq8a3vrrqz5f38yaxg"
 }

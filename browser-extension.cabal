@@ -13,62 +13,131 @@ category: Web
 extra-source-files:
   changelog.md
   readme.md
+  assets/simulator.css
 
 library
   exposed-modules:
+    Control.Monad.FreshId
     JS.Extras.Browser
+    JS.Extras.JSON
     JS.Extras.Log
     JS.Extras.Object
+    JS.Extras.Window
     Web.Browser.Extension
-    Web.Browser.Extension.Background
+    Web.Browser.Extension.Interface
+    Web.Browser.Extension.Log
     Web.Browser.Extension.Message
     Web.Browser.Extension.Popup
+    Web.Browser.Extension.Simulator
     Web.Browser.Extension.Storage
+    Reflex.Requester.Tagged
+    Web.Browser.Extension.Example
   build-depends:
       base >= 4.12 && < 5
+    , aeson
+    , aeson-gadt-th
+    , constraints
+    , constraints-extras
+    , containers
+    , data-default
+    , dependent-sum
+    , dependent-sum-aeson-orphans
     , ghcjs-dom
     , jsaddle
     , lens
+    , mmorph
+    , mtl
+    , primitive
+    , ref-tf
+    , reflex
     , reflex-dom-core
+    , some
     , text
+    , time
     , transformers
   if impl(ghcjs)
     build-depends: ghcjs-base
   hs-source-dirs: src
   default-language: Haskell2010
   ghc-options: -Wall
+  default-extensions:
+    DataKinds
+    DefaultSignatures
+    DeriveGeneric
+    DeriveFunctor
+    FlexibleContexts
+    FlexibleInstances
+    FunctionalDependencies
+    GADTs
+    GeneralizedNewtypeDeriving
+    KindSignatures
+    LambdaCase
+    MultiParamTypeClasses
+    MultiWayIf
+    OverloadedStrings
+    QuantifiedConstraints
+    RankNTypes
+    RecursiveDo
+    ScopedTypeVariables
+    TemplateHaskell
+    TypeApplications
+    TypeFamilies
 
-executable background
+executable ghcjs-test-background
+  if !impl(ghcjs)
+    buildable: false
+  default-language: Haskell2010
+  type:             exitcode-stdio-1.0
+  hs-source-dirs:   test
   main-is: background.hs
-  build-depends:
-     base
-   , browser-extension
-   , reflex-dom
-  hs-source-dirs: src-bin
-  default-language: Haskell2010
-  ghc-options: -Wall
+  build-depends: base >= 4.12 && < 5
+               , aeson
+               , aeson-gadt-th
+               , browser-extension
+               , constraints-extras
+               , jsaddle
+               , mtl
+               , reflex-dom
+               , some
+               , text
+               , transformers
 
-executable popup
+executable ghcjs-test-popup
+  if !impl(ghcjs)
+    buildable: false
+  default-language: Haskell2010
+  type:             exitcode-stdio-1.0
+  hs-source-dirs:   test
   main-is: popup.hs
-  build-depends:
-     base
-   , browser-extension
-   , reflex-dom
-  hs-source-dirs: src-bin
-  default-language: Haskell2010
-  ghc-options: -Wall
+  build-depends: base >= 4.12 && < 5
+               , aeson
+               , aeson-gadt-th
+               , browser-extension
+               , constraints-extras
+               , jsaddle
+               , mtl
+               , reflex-dom
+               , some
+               , text
+               , transformers
 
-executable test
-  main-is: test.hs
-  build-depends:
-     base
-   , browser-extension
-   , jsaddle
-   , reflex-dom
-   , text
-  hs-source-dirs: src-bin
+executable simulator-test
+  if impl(ghcjs)
+    buildable: false
   default-language: Haskell2010
-  ghc-options: -Wall
+  hs-source-dirs:   test
+  main-is:          simulator.hs
+  build-depends: base >= 4.12 && < 5
+               , aeson
+               , aeson-gadt-th
+               , browser-extension
+               , constraints-extras
+               , jsaddle
+               , mtl
+               , reflex-dom
+               , some
+               , text
+               , transformers
 
 source-repository head
   type: git

@@ -1,36 +1,16 @@
-{-# Language FlexibleContexts #-}
-{-# Language OverloadedStrings #-}
+{-|
+  Description:
+    Request a popup with a way to get some initial state
+-}
 module Web.Browser.Extension.Popup where
 
-import Control.Monad.Fix
-import qualified JS.Extras.Object as Obj
-import Language.Javascript.JSaddle
-import Reflex.Dom.Core
-import qualified Web.Browser.Extension.Storage as Store
+import Control.Monad.FreshId
+import Reflex
 
--- | In this particular app, the popup can be launched either by user action
--- (clicking on the icon) or it can be launched by the background page.
-popup
-  :: ( DomBuilder t m
-     , MonadHold t m
-     , MonadFix m
-     , MonadJSM (Performable m)
-     , PerformEvent t m
-     , PostBuild t m
-     )
-  => m ()
-popup = do
-  plus <- button "+"
-  pb <- getPostBuild
-  n0 <- performEvent $ ffor pb $ \_ -> liftJSM $ do
-    v <- Store.get ("count" :: JSString)
-    mapM valToNumber v
-  n <- foldDyn ($) 0 $ leftmost
-    [ const <$> fmapMaybe id n0
-    , (+1) <$ plus
-    ]
-  performEvent_ $ ffor (updated n) $ \x -> liftJSM $ do
-    o <- Obj.singleton ("count" :: JSString) x
-    Store.set o Obj.doNothing
-  el "div" $ do
-    text "Count: " >> display n
+-- | Ask for a popup to be opened
+class (Reflex t) => RequestPopup t m where
+  requestPopup :: Event t (Maybe FreshId) -> m ()
+
+-- | Allows a popup to check its own id
+class HasPopupId m where
+  askPopupId :: m (Maybe FreshId)

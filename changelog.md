@@ -1,8 +1,22 @@
 # Revision history for ext
 
+## 0.1.0.0
+
+* Simulate browser extension to support ghc-based development workflow
+* Define the public and private interfaces of a browser extension (see `Extension` and `Requests`)
+  * Used in the simulator and in the actual extension. Note that the content script is not yet automatically generated.
+* Send messages between browser extension components (see `HasSendMessage` and `HasOnMessage`)
+  * In the simulator, we use `Requester` and `EventWriter`. In the actual browser, we use `onMessage` and `sendMessage`.
+* Local storage support
+  * Extensions use private storage. The simulator uses regular local storage.
+* Log for debugging
+  * Extensions will just use `console.log`. The simulator prints messages in the rightmost pane of the extension "development environment"
+* Open popup windows (see `RequestPopup` and `HasPopupId`)
+  * Extensions will use `HasCreateWindow` and the simulator just opens another widget.
+
 ## 0.0.0.1
 
-* Proof of concept (Chrome only)
+* Proof of concept
   * Popup that renders reflex-dom
   * Popup sends messages to background page
   * Background page can receive messages
