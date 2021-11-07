@@ -11,7 +11,9 @@ import Control.Monad.State
 import qualified Control.Monad.State.Strict as Strict
 import Control.Monad.Trans.Reader
 import Data.Text
+#ifndef ghcjs_HOST_OS
 import Language.Javascript.JSaddle
+#endif
 import Prelude hiding (log)
 import Reflex
 import Reflex.Dom.Core
