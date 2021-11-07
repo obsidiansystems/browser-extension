@@ -23,3 +23,7 @@ See MDN's [Anatomy of an Extension](https://developer.mozilla.org/en-US/docs/Moz
 ```bash
 nix-shell --run ./watch.sh
 ```
+
+## Testing changes
+
+Running `nix-build . -A extension` will produce an extension bundle. Load this as an unpacked extension in chromium or firefox.
