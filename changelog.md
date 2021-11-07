@@ -1,5 +1,9 @@
 # Revision history for ext
 
+## 0.1.1.0
+
+* Simulator: Use JSON.stringify/parse when using storage api in simulator
+
 ## 0.1.0.0
 
 * Simulate browser extension to support ghc-based development workflow
