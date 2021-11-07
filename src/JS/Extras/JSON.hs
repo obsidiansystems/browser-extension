@@ -5,6 +5,7 @@
 {-# Language CPP #-}
 module JS.Extras.JSON where
 
+import Control.Lens
 import Data.Aeson
 import Language.Javascript.JSaddle
 #ifndef ghcjs_HOST_OS
@@ -26,3 +27,9 @@ jsValToJSON = fromJSVal
 #else
 jsValToJSON = fmap Just . valueToJSONValue
 #endif
+
+stringify :: (MonadJSM m) => JSVal -> m JSString
+stringify arg = liftJSM $ fromJSValUnchecked =<< jsg ("JSON"::JSString) ^. js1 ("stringify"::JSString) arg
+
+parse :: (MonadJSM m) => JSVal -> m JSVal
+parse arg = liftJSM $ jsg ("JSON"::JSString) ^. js1 ("parse"::JSString) arg

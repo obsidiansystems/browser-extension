@@ -42,6 +42,7 @@ import qualified Data.Text as T
 import Data.Text (Text)
 import Data.Time
 import GHCJS.DOM.Element
+import qualified JS.Extras.JSON as JSON
 import qualified JS.Extras.Object as Obj
 import Language.Javascript.JSaddle
 import Reflex
@@ -323,28 +324,34 @@ instance MonadJSM m => HasStorage (BackgroundT t pub priv m) where
   set o = liftJSM $ do
     ls <- jsg window ^. js localStorage
     items <- Obj.fromObject o
-    forM_ items $ \(k, v) -> ls ^. js2 setItem k v
+    forM_ items $ \(k, v) -> do
+      v' <- JSON.stringify v
+      ls ^. js2 setItem k v'
   get k = liftJSM $ do
     a <- jsg window ^. js localStorage ^. js1 getItem k
-    Obj.toMaybe a
+    Obj.toMaybe =<< JSON.parse a
 
 instance MonadJSM m => HasStorage (PopupT t priv m) where
   set o = liftJSM $ do
     ls <- jsg window ^. js localStorage
     items <- Obj.fromObject o
-    forM_ items $ \(k, v) -> ls ^. js2 setItem k v
+    forM_ items $ \(k, v) -> do
+      v' <- JSON.stringify v
+      ls ^. js2 setItem k v'
   get k = liftJSM $ do
     a <- jsg window ^. js localStorage ^. js1 getItem k
-    Obj.toMaybe a
+    Obj.toMaybe =<< JSON.parse a
 
 instance MonadJSM m => HasStorage (PerformablePopupT m) where
   set o = liftJSM $ do
     ls <- jsg window ^. js localStorage
     items <- Obj.fromObject o
-    forM_ items $ \(k, v) -> ls ^. js2 setItem k v
+    forM_ items $ \(k, v) -> do
+      v' <- JSON.stringify v
+      ls ^. js2 setItem k v'
   get k = liftJSM $ do
     a <- jsg window ^. js localStorage ^. js1 getItem k
-    Obj.toMaybe a
+    Obj.toMaybe =<< JSON.parse a
 
 instance (Monad m, MonadJSM (Performable m), PerformEvent t m, Extension pub priv) => HasOnMessage pub priv (BackgroundT t pub priv m) where
   onMessage f = do
