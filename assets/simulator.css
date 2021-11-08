@@ -81,8 +81,6 @@ a.extension-launcher {
 .extension {
   position: absolute;
   top: 40px;
-  width: 20%;
-  height: 50%;
   background: white;
   border: 1px solid rgb(128 128 128 / 50%);
   border-radius: 4px;

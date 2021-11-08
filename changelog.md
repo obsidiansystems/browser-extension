@@ -1,5 +1,9 @@
 # Revision history for ext
 
+## Unrelease
+
+* Remove default extension height and width from simulator to better match what happens in the browser
+
 ## 0.1.1.0
 
 * Simulator: Use JSON.stringify/parse when using storage api in simulator
