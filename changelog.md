@@ -2,7 +2,8 @@
 
 ## Unrelease
 
-* Remove default extension height and width from simulator to better match what happens in the browser
+* Simulator: Remove default extension height and width from simulator to better match what happens in the browser
+* Simulator: Prefix css classes used for simulator UI to avoid conflicts
 
 ## 0.1.1.0
 

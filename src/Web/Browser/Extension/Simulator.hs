@@ -265,13 +265,13 @@ runSimulation
   -> PageT t pub (Logger t m) b
   -> PopupT t priv (Logger t m) c
   -> m ()
-runSimulation icon bg pg pop = divClass "container" $ do
-  (_, simEvent) <- runLogger $ divClass "browser" $ do
-    rec req <- divClass "title-bar" $ do
-          divClass "wm-button-container " $ divClass "wm-buttons" blank
-          divClass "address-bar" blank
-          divClass "extensions" $ do
-            launch <- toggle False <=< fmap (domEvent Click . fst) $ elAttr' "a" ("class" =: "extension-launcher") $
+runSimulation icon bg pg pop = divClass "bx-container" $ do
+  (_, simEvent) <- runLogger $ divClass "bx-browser" $ do
+    rec req <- divClass "bx-title-bar" $ do
+          divClass "bx-wm-button-container " $ divClass "bx-wm-buttons" blank
+          divClass "bx-address-bar" blank
+          divClass "bx-extensions" $ do
+            launch <- toggle False <=< fmap (domEvent Click . fst) $ elAttr' "a" ("class" =: "bx-extension-launcher") $
               elAttr "img" ("src" =: icon) blank
             let popups = leftmost
                   [ ffor (updated launch) $ \case
@@ -286,15 +286,15 @@ runSimulation icon bg pg pop = divClass "container" $ do
               Left () -> pure never
               Right mfid ->
                 let extclass = case mfid of
-                      Nothing -> "extension"
-                      Just _ -> "extension-popup"
+                      Nothing -> "bx-extension"
+                      Just _ -> "bx-extension-popup"
                 in fmap snd $ divClass extclass $ runPopupT mfid pop rawRsp
             pure $ switch $ current popupOut
-        (_, pubreq) <- divClass "page" $ runPageT pg pubrsp
+        (_, pubreq) <- divClass "bx-page" $ runPageT pg pubrsp
         (taggedReq, rawRsp) <- tagRequests req rsp
         (((_, popupReq), rsp), pubrsp) <- runBackgroundT bg pubreq taggedReq
     pure ()
-  rec (logContainer, _) <- elAttr' "div" ("class" =: "log") $ do
+  rec (logContainer, _) <- elAttr' "div" ("class" =: "bx-log") $ do
         stampedEvents <- performEvent $ ffor simEvent $ \e -> do
           t <- liftIO getCurrentTime
           pure $ Map.singleton t $ Just e
@@ -305,13 +305,13 @@ runSimulation icon bg pg pop = divClass "container" $ do
               return result
         _ <- withRenderHook (renderHook logContainer) $
           listHoldWithKey Map.empty stampedEvents $ \k v ->
-            forM_ v $ \msg -> divClass "log-entry" $ do
+            forM_ v $ \msg -> divClass "bx-log-entry" $ do
               timestamp k
-              elClass "span" "log-message" $ text $ displayWithLevel msg
+              elClass "span" "bx-log-message" $ text $ displayWithLevel msg
         pure ()
   pure ()
   where
-    timestamp t = elClass "span" "timestamp" $
+    timestamp t = elClass "span" "bx-timestamp" $
       text $ T.pack $ formatTime defaultTimeLocale "%R" t
 
 window, localStorage, setItem, getItem :: JSString
