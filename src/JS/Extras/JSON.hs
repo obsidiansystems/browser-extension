@@ -28,8 +28,10 @@ jsValToJSON = fromJSVal
 jsValToJSON = fmap Just . valueToJSONValue
 #endif
 
+-- | <https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify JSON.stringify>
 stringify :: (MonadJSM m) => JSVal -> m JSString
 stringify arg = liftJSM $ fromJSValUnchecked =<< jsg ("JSON"::JSString) ^. js1 ("stringify"::JSString) arg
 
+-- | <https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/parse JSON.parse>
 parse :: (MonadJSM m) => JSVal -> m JSVal
 parse arg = liftJSM $ jsg ("JSON"::JSString) ^. js1 ("parse"::JSString) arg

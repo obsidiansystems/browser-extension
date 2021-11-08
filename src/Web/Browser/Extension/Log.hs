@@ -3,6 +3,9 @@
 {-|
   Description:
     Logging from an extension.
+
+  'Event'-based logging tools. If you need to log something "immediately" see
+  'logNow' and similar - these use 'PostBuild'.
 -}
 module Web.Browser.Extension.Log where
 

@@ -1,12 +1,13 @@
 {-|
   Description:
-    Tag requests with an index that is preserved by the responder. This allows
-    requests and responses to be matched in circumstances where the protocol
-    doesn't itself provide that information. When using XHR, for example, you
-    know that a response belongs to a particular request because it's a field
-    of the same XMLHttpRequest object. With websockets, on the other hand, you
-    have a stream of requests and a stream of responses with no inherent
-    matching mechanism.
+    Tag requests with an index that is preserved by the responder.
+
+  The tagger allows requests and responses to be matched in circumstances where
+  the protocol doesn't itself provide that information. When using XHR, for
+  example, you know that a response belongs to a particular request because
+  it's a field of the same XMLHttpRequest object. With websockets, on the other
+  hand, you have a stream of requests and a stream of responses with no
+  inherent matching mechanism.
 -}
 module Reflex.Requester.Tagged
   ( TaggedRequest (..)

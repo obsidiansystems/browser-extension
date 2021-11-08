@@ -1,3 +1,6 @@
+{-|
+  Description: A simple example browser extension
+-}
 {-# Language FlexibleContexts #-}
 {-# Language FlexibleInstances #-}
 {-# Language GADTs #-}
@@ -6,7 +9,7 @@
 {-# Language TemplateHaskell #-}
 {-# Language TypeFamilies #-}
 module Web.Browser.Extension.Example
-  ( popup, page, bg, runMyExtension, icon )
+  ( popup, page, bg, runMyExtension, icon, Pub(..), Priv(..) )
   where
 
 import Control.Monad.Fix
@@ -29,12 +32,14 @@ import Web.Browser.Extension.Message
 import Web.Browser.Extension.Simulator
 import Web.Browser.Extension.Storage as Store
 
+-- | A public api that doesn't do anything
 data Pub a where
   Pub_Test :: Pub ()
 
 deriveArgDict ''Pub
 deriveJSONGADT ''Pub
 
+-- | A private api that doesn't do anything
 data Priv a where
   Priv_Test :: Priv ()
 
