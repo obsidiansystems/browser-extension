@@ -353,17 +353,23 @@ instance MonadJSM m => HasStorage (PerformablePopupT m) where
     a <- jsg window ^. js localStorage ^. js1 getItem k
     Obj.toMaybe =<< JSON.parse a
 
-instance (Monad m, MonadJSM (Performable m), PerformEvent t m, Extension pub priv) => HasOnMessage pub priv (BackgroundT t pub priv m) where
+instance (Monad m, MonadJSM (Performable m), PerformEvent t m, Extension pub priv)
+  => HasOnMessage t pub priv (BackgroundT t pub priv m) where
   onMessage f = do
     (req, pubreq) <- BackgroundT $ lift $ lift $ lift ask
-    replies <- performEvent $ ffor req $ \requests -> forM requests $ \r -> liftJSM $
+    replies <- performEvent $ ffor req $ \requests -> forM requests $ \r ->
       mkTaggedResponse r $ \(v :: priv a) ->
         f (Requests_Internal v :: Requests pub priv a)
-    BackgroundT $ lift $ tellEvent $ fmapMaybe rightToMaybe <$> replies
-    pubreplies <- performEvent $ ffor pubreq $ \requests -> forM requests $ \(Some (r :: pub a)) -> liftJSM $ do
-      x <- f (Requests_Public r :: Requests pub priv a)
-      pure $ r :=> Identity x
-    BackgroundT $ lift $ lift $ tellEvent pubreplies
+    BackgroundT $ lift $ tellEvent $ fmapMaybe (fmap snd . rightToMaybe) <$> replies
+    pubreplies <- performEvent $ ffor pubreq $ \requests -> forM requests $ \(Some (r :: pub a)) -> do
+      (a, x) <- f (Requests_Public r :: Requests pub priv a)
+      pure $ (a, r :=> Identity x)
+    BackgroundT $ lift $ lift $ tellEvent $ fmap (fmap snd) pubreplies
+    pure $ mergeWith (<>)
+      [ fmapMaybe (fmap fst . rightToMaybe) <$> replies
+      , fmap fst <$> pubreplies
+      ]
+
 
 instance (Reflex t, Monad m) => HasSendMessage t priv (PopupT t priv m) where
   sendMessage (msg :: Event t (priv a)) = PopupT $ requesting msg

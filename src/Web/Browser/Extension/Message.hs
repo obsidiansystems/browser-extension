@@ -35,10 +35,10 @@ class HasSendMessage t private m | m -> private where
 
 -- | Class for things that can receive and process an extension-private
 -- message. This is typically the background script.
-class HasOnMessage public private m | m -> public private where
+class HasOnMessage t public private m | m -> public private t where
   -- | Install the onMessage listener. This should be used in the background page
   -- to handle messages sent by the content and popup pages.
-  onMessage :: (forall a. Requests public private a -> JSM a) -> m ()
+  onMessage :: (forall a. Requests public private a -> Performable m (r, a)) -> m (Event t [r])
 
 -- | Post a message from a webpage to the content script
 postMessage :: ToJSString a => Object -> a -> JSM JSVal

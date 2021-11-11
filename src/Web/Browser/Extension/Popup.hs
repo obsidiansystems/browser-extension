@@ -8,7 +8,7 @@ import Control.Monad.FreshId
 import Reflex
 
 -- | Ask for a popup to be opened
-class (Reflex t) => RequestPopup t m where
+class (Reflex t) => RequestPopup t m | m -> t where
   requestPopup :: Event t (Maybe FreshId) -> m ()
 
 -- | Allows a popup to check its own id
