@@ -1,9 +1,11 @@
 # Revision history for ext
 
-## Unrelease
+## Unreleased
 
 * Simulator: Remove default extension height and width from simulator to better match what happens in the browser
 * Simulator: Prefix css classes used for simulator UI to avoid conflicts
+* JS: Fix implementation of Storage.get
+* Example: add content security policy to manifest.json
 
 ## 0.1.1.0
 
