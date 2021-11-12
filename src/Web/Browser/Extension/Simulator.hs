@@ -4,6 +4,7 @@
 -}
 {-# Language CPP #-}
 {-# Language PolyKinds #-}
+{-# Language TupleSections #-}
 {-# Language UndecidableInstances #-}
 module Web.Browser.Extension.Simulator
   (
@@ -15,7 +16,6 @@ module Web.Browser.Extension.Simulator
   -- * Extension popup
   , PopupT(..)
   , runPopupT
-  , PerformablePopupT(..)
   -- * Extension background script
   , BackgroundT(..)
   , runBackgroundT
@@ -32,9 +32,13 @@ import Control.Monad.IO.Class
 import Control.Monad.Ref
 import Control.Monad.Trans
 import Control.Monad.Trans.Reader
+import qualified Data.Aeson as Aeson
 import Data.Dependent.Sum
 import Data.Dependent.Sum.Orphans ()
 import Data.Functor.Identity
+import Data.GADT.Compare
+import Data.IORef
+import Data.Map (Map)
 import qualified Data.Map as Map
 import Data.Semigroup (First(..))
 import Data.Some
@@ -49,6 +53,7 @@ import Reflex
 import Reflex.Dom.Core hiding (Value)
 import Reflex.Host.Class
 import Reflex.Requester.Tagged
+import Unsafe.Coerce
 import Web.Browser.Extension
 import Web.Browser.Extension.Log
 import Web.Browser.Extension.Message
@@ -57,10 +62,8 @@ import Web.Browser.Extension.Storage
 
 -- | Represents a webpage that wants to communicate with a browser extension.
 -- This isn't technically part of the extension, but is useful for testing.
-newtype PageT t pub m a = PageT
-  { unPageT ::
-      EventWriterT t [Some pub]
-        (ReaderT (Event t [DSum pub Identity]) m) a
+newtype PageT (t :: *) pub m a = PageT
+  { unPageT :: ReaderT (Caller t pub) m a
   }
   deriving
     ( Functor
@@ -84,7 +87,7 @@ newtype PageT t pub m a = PageT
     )
 
 instance MonadTrans (PageT t pub) where
-  lift = PageT . lift . lift
+  lift = PageT . lift
 
 instance (Adjustable t m, MonadHold t m, MonadFix m) => Adjustable t (PageT t pub m) where
   runWithReplace a e = PageT $ runWithReplace (unPageT a) (unPageT <$> e)
@@ -96,9 +99,9 @@ instance (Monad m, HasLog t m) => HasLog t (PageT t pub m)
 
 -- | The popup that opens when a user clicks the extension icon. It
 -- communicates with the background script using the internal/private api.
-newtype PopupT t priv m a = PopupT
+newtype PopupT (t :: *) priv m a = PopupT
   { unPopupT ::
-      ReaderT (Maybe FreshId) (RequesterT t priv (Either Text) m) a
+      ReaderT (Maybe FreshId) (ReaderT (Caller t priv) m) a
   }
   deriving
     ( Functor
@@ -132,56 +135,44 @@ instance (Adjustable t m, MonadHold t m, MonadFix m) => Adjustable t (PopupT t p
 
 instance (Monad m, HasLog t m) => HasLog t (PopupT t priv m)
 
--- | Wrapper for 'PopupT's 'Performable' instance, allowing us to select a
--- particular implementation for extension-specific functionality in
--- 'performEvent' contexts.
-newtype PerformablePopupT m a = PerformablePopupT { runPerformablePopupT :: m a }
-  deriving
-    ( Functor
-    , Applicative
-    , DomBuilder t
-    , Monad
-    , MonadFix
-    , MonadHold t
-    , MonadIO
-#ifndef ghcjs_HOST_OS
-    , MonadJSM
-#endif
-    , MonadRef
-    , MonadReflexCreateTrigger t
-    , MonadSample t
-    , NotReady t
-    , PostBuild t
-    , Prerender js t
-    , TriggerEvent t
-    , HasDocument
-    , PerformEvent t
-    )
-
-instance MonadTrans PerformablePopupT where
-  lift = PerformablePopupT
-
-instance (Adjustable t m, MonadHold t m, MonadFix m) => Adjustable t (PerformablePopupT m) where
-  runWithReplace a e = PerformablePopupT $ runWithReplace (runPerformablePopupT a) (runPerformablePopupT <$> e)
-  traverseDMapWithKeyWithAdjust f m e = PerformablePopupT $ traverseDMapWithKeyWithAdjust (\k v -> runPerformablePopupT $ f k v) m e
-  traverseIntMapWithKeyWithAdjust f m e = PerformablePopupT $ traverseIntMapWithKeyWithAdjust (\k v -> runPerformablePopupT $ f k v) m e
-  traverseDMapWithKeyWithAdjustWithMove f m e = PerformablePopupT $ traverseDMapWithKeyWithAdjustWithMove (\k v -> runPerformablePopupT $ f k v) m e
-
 instance PerformEvent t m => PerformEvent t (PopupT t priv m) where
-  type Performable (PopupT t priv m) = PerformablePopupT (Performable m)
-  performEvent = PopupT . lift . performEvent . fmap runPerformablePopupT
-  performEvent_ = PopupT . lift . performEvent_ . fmap runPerformablePopupT
+  type Performable (PopupT t priv m) = PopupT t priv (Performable m)
+  performEvent e = PopupT $ do
+    a <- ask
+    b <- lift ask
+    lift $ lift $ performEvent $ flip runReaderT b . flip runReaderT a . unPopupT <$> e
+  performEvent_ e = PopupT $ do
+    a <- ask
+    b <- lift ask
+    lift $ lift $ performEvent_ $ flip runReaderT b . flip runReaderT a . unPopupT <$> e
 
-instance (Monad m, HasLog t m) => HasLog t (PerformablePopupT m)
+data Caller t req = Caller
+  { _caller_nextId :: IO Int
+  , _caller_call :: ((Int, Some req) -> IO ())
+  , _caller_responses :: Event t (Int, DSum req Identity)
+  }
+
+data Responder t req = Responder
+  { _responder_receive :: Event t (Int, Some req)
+  , _responder_respond :: ((Int, DSum req Identity) -> IO ())
+  }
+
+switchboard :: (MonadIO m, TriggerEvent t m) => m (Caller t req, Responder t req)
+switchboard = do
+  n <- liftIO $ newIORef 0
+  let nextId = atomicModifyIORef' n (\x -> (x+1, x))
+  (receive, call) <- newTriggerEvent
+  (responses, respond) <- newTriggerEvent
+  pure $ (Caller nextId call responses, Responder receive respond)
 
 -- | The background script, which handles both the public and private messaging
 -- apis.
 newtype BackgroundT t pub priv m a = BackgroundT
   { unBackgroundT ::
       EventWriterT t (First (Maybe FreshId))
-        (EventWriterT t [TaggedResponse]
-          (EventWriterT t [DSum pub Identity]
-            (ReaderT (Event t [TaggedRequest], Event t [Some pub]) (FreshIdT m))))
+        (ReaderT (Responder t pub)
+          (ReaderT (Responder t priv)
+            (FreshIdT m)))
               a
   }
   deriving
@@ -207,7 +198,7 @@ newtype BackgroundT t pub priv m a = BackgroundT
     )
 
 instance MonadTrans (BackgroundT t pub priv) where
-  lift = BackgroundT . lift . lift . lift . lift . lift
+  lift = BackgroundT . lift . lift . lift . lift
 
 instance (Adjustable t m, MonadHold t m) => Adjustable t (BackgroundT t pub priv m) where
   runWithReplace a e = BackgroundT $ runWithReplace (unBackgroundT a) (unBackgroundT <$> e)
@@ -221,18 +212,18 @@ instance (Monad m, HasLog t m) => HasLog t (BackgroundT t pub priv m)
 runPageT
   :: (Monad m, Reflex t)
   => PageT t pub m a
-  -> Event t [DSum pub Identity]
-  -> m (a, Event t [Some pub])
-runPageT pg = runReaderT (runEventWriterT $ unPageT pg)
+  -> Caller t pub
+  -> m a
+runPageT pg = runReaderT (unPageT pg)
 
 -- | Run the simulated popup
 runPopupT
   :: (Monad m, Reflex t)
   => Maybe FreshId
+  -> Caller t priv
   -> PopupT t priv m a
-  -> Event t (RequesterData (Either Text))
-  -> m (a, Event t (RequesterData priv))
-runPopupT mfid p = runRequesterT (runReaderT (unPopupT p) mfid)
+  -> m a
+runPopupT mfid caller p = runReaderT (runReaderT (unPopupT p) mfid) caller
 
 -- | Run the simulated background script
 runBackgroundT
@@ -241,11 +232,11 @@ runBackgroundT
      , Extension pub priv
      )
   => BackgroundT t pub priv m a
-  -> Event t [Some pub]
-  -> Event t [TaggedRequest]
-  -> m (((a, Event t (First (Maybe FreshId))), Event t [TaggedResponse]), Event t [DSum pub Identity])
-runBackgroundT b popupEvents pageEvents =
-  runFreshIdT $ runReaderT (runEventWriterT $ runEventWriterT $ runEventWriterT $ unBackgroundT b) (pageEvents, popupEvents)
+  -> Responder t pub
+  -> Responder t priv
+  -> m (a, Event t (First (Maybe FreshId)))
+runBackgroundT b pub priv =
+  runFreshIdT (runReaderT (runReaderT (runEventWriterT $ unBackgroundT b) pub) priv)
 
 -- | Run the browser extension simulator
 runSimulation
@@ -259,6 +250,7 @@ runSimulation
      , MonadIO (Performable m)
      , DomRenderHook t m
      , IsElement (RawElement (DomBuilderSpace m))
+     , TriggerEvent t m
      )
   => Text -- ^ Extension icon src
   -> BackgroundT t pub priv (Logger t m) a
@@ -266,6 +258,8 @@ runSimulation
   -> PopupT t priv (Logger t m) c
   -> m ()
 runSimulation icon bg pg pop = divClass "bx-container" $ do
+  (pubCaller, pubResponder) <- switchboard
+  (privCaller, privResponder) <- switchboard
   (_, simEvent) <- runLogger $ divClass "bx-browser" $ do
     rec req <- divClass "bx-title-bar" $ do
           divClass "bx-wm-button-container " $ divClass "bx-wm-buttons" blank
@@ -282,17 +276,15 @@ runSimulation icon bg pg pop = divClass "bx-container" $ do
             info $ fforMaybe popups $ \case
               Left () -> Just "Popup closed"
               _ -> Nothing
-            popupOut <- widgetHold (pure never) $ ffor popups $ \case
-              Left () -> pure never
+            widgetHold_ blank $ ffor popups $ \case
+              Left () -> blank
               Right mfid ->
                 let extclass = case mfid of
                       Nothing -> "bx-extension"
                       Just _ -> "bx-extension-popup"
-                in fmap snd $ divClass extclass $ runPopupT mfid pop rawRsp
-            pure $ switch $ current popupOut
-        (_, pubreq) <- divClass "bx-page" $ runPageT pg pubrsp
-        (taggedReq, rawRsp) <- tagRequests req rsp
-        (((_, popupReq), rsp), pubrsp) <- runBackgroundT bg pubreq taggedReq
+                in divClass extclass $ void $ runPopupT mfid privCaller pop
+        _ <- divClass "bx-page" $ runPageT pg pubCaller
+        (_, popupReq) <- runBackgroundT bg pubResponder privResponder
     pure ()
   rec (logContainer, _) <- elAttr' "div" ("class" =: "bx-log") $ do
         stampedEvents <- performEvent $ ffor simEvent $ \e -> do
@@ -342,33 +334,64 @@ instance MonadJSM m => HasStorage (PopupT t priv m) where
     a <- jsg window ^. js localStorage ^. js1 getItem k
     Obj.toMaybe =<< JSON.parse a
 
-instance MonadJSM m => HasStorage (PerformablePopupT m) where
-  set o = liftJSM $ do
-    ls <- jsg window ^. js localStorage
-    items <- Obj.fromObject o
-    forM_ items $ \(k, v) -> do
-      v' <- JSON.stringify v
-      ls ^. js2 setItem k v'
-  get k = liftJSM $ do
-    a <- jsg window ^. js localStorage ^. js1 getItem k
-    Obj.toMaybe =<< JSON.parse a
+instance
+  ( MonadJSM (Performable m)
+  , PerformEvent t m
+  , Extension pub priv
+  , MonadHold t m
+  , MonadFix m
+  , GCompare pub
+  , GCompare priv
+  )
+  => HasPrivateHandler t priv (BackgroundT t pub priv m) where
+  onPrivateMessage f = do
+    r <- BackgroundT $ lift $ lift ask
+    onMessage r f
 
-instance (Monad m, MonadJSM (Performable m), PerformEvent t m, Extension pub priv)
-  => HasOnMessage t pub priv (BackgroundT t pub priv m) where
-  onMessage f = do
-    (req, pubreq) <- BackgroundT $ lift $ lift $ lift ask
-    undefined
-    -- replies <- performEvent $ ffor req $ \requests -> forM requests $ \r ->
-    --   mkTaggedResponse r $ \(v :: priv a) ->
-    --     f (Requests_Internal v :: Requests pub priv a)
-    -- BackgroundT $ lift $ tellEvent $ fmapMaybe rightToMaybe <$> replies
-    -- pubreplies <- performEvent $ ffor pubreq $ \requests -> forM requests $ \(Some (r :: pub a)) -> do
-    --   x <- f (Requests_Public r :: Requests pub priv a)
-    --   pure $ r :=> Identity x
-    -- BackgroundT $ lift $ lift $ tellEvent pubreplies
+instance
+  ( MonadJSM (Performable m)
+  , PerformEvent t m
+  , Extension pub priv
+  , MonadHold t m
+  , MonadFix m
+  , GCompare pub
+  , GCompare priv
+  )
+  => HasPublicHandler t pub (BackgroundT t pub priv m) where
+  onPublicMessage f = do
+    r <- BackgroundT $ lift ask
+    onMessage r f
 
-instance (Reflex t, Monad m) => HasSendMessage t priv (PopupT t priv m) where
-  sendMessage (msg :: Event t (priv a)) = PopupT $ requesting msg
+onMessage
+  :: ( MonadJSM (Performable m)
+     , PerformEvent t m
+     , MonadHold t m
+     , MonadFix m
+     , GCompare req
+     )
+  => Responder t req -> (Event t (Some req) -> m (Event t (DSum req Identity))) -> m ()
+onMessage (Responder privRcv privSend) f = do
+    let insert (i, r) = Map.insertWith (<>) r [i]
+    rec awaitingResponse <- foldDyn ($) Map.empty $
+          mergeWith (.)
+            [ insert <$> privRcv
+            , Map.delete <$> donePriv
+            ]
+        privRsp <- f $ snd <$> privRcv
+        let attacher waiting (k :=> x) = case Map.lookup (Some k) waiting of
+              Nothing -> Nothing
+              Just ns -> Just $ do
+                forM_ ns $ \n -> liftIO $ privSend (n, k :=> x)
+                return (Some k)
+        donePriv <- performEvent $ attachPromptlyDynWithMaybe attacher awaitingResponse privRsp
+    pure ()
+
+instance (Reflex t, PerformEvent t m, MonadIO (Performable m), MonadIO m) => HasSendMessage t priv (PopupT t priv m) where
+  sendMessage (msg :: Event t (priv a)) = do
+    Caller nextId call responses <- PopupT $ lift ask
+    n <- liftIO nextId
+    performEvent_ $ liftIO . call . (,) n . Some <$> msg
+    pure $ fforMaybe responses $ \(n', k :=> Identity v) -> if n' == n then Just (Right $ unsafeCoerce v) else Nothing
 
 rightToMaybe :: Either a b -> Maybe b
 rightToMaybe = \case

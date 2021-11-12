@@ -1,4 +1,4 @@
-# Revision history for ext
+# Revision history for browser-extension
 
 ## Unreleased
 
@@ -6,6 +6,7 @@
 * Simulator: Prefix css classes used for simulator UI to avoid conflicts
 * JS: Fix implementation of Storage.get
 * Example: add content security policy to manifest.json
+* **Breaking** Interface: `HasOnMessage` has been replaced with `HasPrivateHandler` and `HasPublicHandler`. The `onMessage*` handlers now take an `Event` of requests and are no longer confined to `JSM`.
 
 ## 0.1.1.0
 

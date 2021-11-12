@@ -7,10 +7,9 @@
 {-# Language UndecidableInstances #-}
 
 module Web.Browser.Extension.Message
-  ( HasOnMessage(..)
+  ( HasPublicHandler(..)
+  , HasPrivateHandler(..)
   , HasSendMessage(..)
-  , postMessage
-  , onWindowMessage
   ) where
 
 import Control.Lens ((^.))
@@ -32,32 +31,21 @@ import Web.Browser.Extension.Interface
 -- extension component. Typically this is a message from the popup to the
 -- background script.
 class HasSendMessage t private m | m -> private where
-  -- | Send a message to a listening extension. Can be invoked from a content
-  -- script or a popup.
+  -- | Send a message to a listening extension. Can be invoked from a popup.
   sendMessage :: Event t (private a) -> m (Event t (Either Text a))
 
--- | Class for things that can receive and process an extension-private
--- message. This is typically the background script.
-class HasOnMessage t public private m | m -> public private t where
-  -- | Install the onMessage listener. This should be used in the background page
-  -- to handle messages sent by the content and popup pages.
-  -- onMessage :: (forall a. Requests public private a -> Performable m (r, a)) -> m (Event t [r])
-  onMessage :: (Event t (Some (Requests public private)) -> m (Event t (DSum (Requests public private) Identity))) -> m ()
+-- | The background script runs this handler to respond to public api requests
+-- (i.e., those originating from the content script)
+class HasPublicHandler t public m | m -> public t where
+  onPublicMessage
+    :: (Event t (Some public)
+        -> m (Event t (DSum public Identity)))
+    -> m ()
 
--- | Post a message from a webpage to the content script
-postMessage :: ToJSString a => Object -> a -> JSM JSVal
-postMessage msgs targetOrigin =
-  jsg ("window" :: JSString) ^. js2 ("postMessage" :: JSString) msgs targetOrigin
-
--- | Handle messages content messages
-onWindowMessage :: JSM ()
-onWindowMessage = do
-  win <- currentWindowUnchecked
-  void $ win `on` message $ do
-    e <- ask
-    e' <- liftJSM $ makeObject =<< toJSVal e
-    src <- liftJSM $ getProp "source" e'
-    srcIsWindow <- liftJSM $ strictEqual src win
-    liftJSM $ if srcIsWindow
-      then consoleLog ("received window message" :: JSString)
-      else consoleLog ("received non-window message" :: JSString)
+-- | The background script runs this handler to respond to private api requests
+-- (i.e., those originating from popups)
+class HasPrivateHandler t private m | m -> private t where
+  onPrivateMessage
+    :: (Event t (Some private)
+        -> m (Event t (DSum private Identity)))
+    -> m ()
