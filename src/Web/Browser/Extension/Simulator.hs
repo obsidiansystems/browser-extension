@@ -197,12 +197,23 @@ newtype BackgroundT t pub priv m a = BackgroundT
     , MonadReflexCreateTrigger t
     , MonadSample t
     , NotReady t
-    , PerformEvent t
     , PostBuild t
     , Prerender js t
     , TriggerEvent t
     , HasDocument
     )
+
+instance (MonadHold t m, PerformEvent t m) => PerformEvent t (BackgroundT t pub priv m) where
+  type Performable (BackgroundT t pub priv m) = BackgroundT t pub priv (Performable m)
+  performEvent e = BackgroundT $ do
+    a <- lift ask
+    b <- lift $ lift ask
+    fid <- lift $ lift $ lift $ FreshIdT ask
+    c <- lift $ lift $ lift $ lift $ performEvent $ fmap (flip runReaderT fid . unFreshIdT . flip runReaderT b . flip runReaderT a . runEventWriterT . unBackgroundT) e
+    x <- fmap switch $ hold never $ snd <$> c
+    tellEvent x
+    pure $ fst <$> c
+  performEvent_ e = void $ performEvent e
 
 instance MonadTrans (BackgroundT t pub priv) where
   lift = BackgroundT . lift . lift . lift . lift
@@ -214,6 +225,9 @@ instance (Adjustable t m, MonadHold t m) => Adjustable t (BackgroundT t pub priv
   traverseDMapWithKeyWithAdjustWithMove f m e = BackgroundT $ traverseDMapWithKeyWithAdjustWithMove (\k v -> unBackgroundT $ f k v) m e
 
 instance (Monad m, HasLog t m) => HasLog t (BackgroundT t pub priv m)
+
+instance (MonadIO m) => MonadFreshId (BackgroundT t  pub priv m) where
+  getNextFreshId = BackgroundT $ lift $ lift getNextFreshId
 
 -- | Run the simulated test page
 runPageT

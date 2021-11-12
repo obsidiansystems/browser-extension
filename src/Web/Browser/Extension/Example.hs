@@ -128,7 +128,6 @@ page
     , MonadIO (Performable m)
     , MonadIO m
     , MonadHold t m
-    , MonadFreshId m
     , MonadFix m
     )
   => PageT t Pub m ()
