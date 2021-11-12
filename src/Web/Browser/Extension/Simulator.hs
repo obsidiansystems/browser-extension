@@ -32,13 +32,11 @@ import Control.Monad.IO.Class
 import Control.Monad.Ref
 import Control.Monad.Trans
 import Control.Monad.Trans.Reader
-import qualified Data.Aeson as Aeson
 import Data.Dependent.Sum
 import Data.Dependent.Sum.Orphans ()
 import Data.Functor.Identity
 import Data.GADT.Compare
 import Data.IORef
-import Data.Map (Map)
 import qualified Data.Map as Map
 import Data.Semigroup (First(..))
 import Data.Some
@@ -48,11 +46,10 @@ import Data.Time
 import GHCJS.DOM.Element
 import qualified JS.Extras.JSON as JSON
 import qualified JS.Extras.Object as Obj
-import Language.Javascript.JSaddle
+import Language.Javascript.JSaddle hiding (call)
 import Reflex
 import Reflex.Dom.Core hiding (Value)
 import Reflex.Host.Class
-import Reflex.Requester.Tagged
 import Unsafe.Coerce
 import Web.Browser.Extension
 import Web.Browser.Extension.Log
@@ -84,6 +81,7 @@ newtype PageT (t :: *) pub m a = PageT
     , Prerender js t
     , TriggerEvent t
     , HasDocument
+    , PerformEvent t
     )
 
 instance MonadTrans (PageT t pub) where
@@ -261,7 +259,7 @@ runSimulation icon bg pg pop = divClass "bx-container" $ do
   (pubCaller, pubResponder) <- switchboard
   (privCaller, privResponder) <- switchboard
   (_, simEvent) <- runLogger $ divClass "bx-browser" $ do
-    rec req <- divClass "bx-title-bar" $ do
+    rec divClass "bx-title-bar" $ do
           divClass "bx-wm-button-container " $ divClass "bx-wm-buttons" blank
           divClass "bx-address-bar" blank
           divClass "bx-extensions" $ do
@@ -369,34 +367,25 @@ onMessage
      , MonadFix m
      , GCompare req
      )
-  => Responder t req -> (Event t (Some req) -> m (Event t (DSum req Identity))) -> m ()
-onMessage (Responder privRcv privSend) f = do
-    let insert (i, r) = Map.insertWith (<>) r [i]
-    rec awaitingResponse <- foldDyn ($) Map.empty $
-          mergeWith (.)
-            [ insert <$> privRcv
-            , Map.delete <$> donePriv
-            ]
-        privRsp <- f $ snd <$> privRcv
-        let attacher waiting (k :=> x) = case Map.lookup (Some k) waiting of
-              Nothing -> Nothing
-              Just ns -> Just $ do
-                forM_ ns $ \n -> liftIO $ privSend (n, k :=> x)
-                return (Some k)
-        donePriv <- performEvent $ attachPromptlyDynWithMaybe attacher awaitingResponse privRsp
-    pure ()
+  => Responder t req -> (forall p. Traversable p => Event t (p (Some req)) -> m (Event t (p (DSum req Identity)))) -> m ()
+onMessage (Responder rcv send) f = do
+  rsp <- f rcv
+  performEvent_ $ liftIO . send <$> rsp
 
 instance (Reflex t, PerformEvent t m, MonadIO (Performable m), MonadIO m) => HasSendMessage t priv (PopupT t priv m) where
   sendMessage (msg :: Event t (priv a)) = do
     Caller nextId call responses <- PopupT $ lift ask
     n <- liftIO nextId
     performEvent_ $ liftIO . call . (,) n . Some <$> msg
-    pure $ fforMaybe responses $ \(n', k :=> Identity v) -> if n' == n then Just (Right $ unsafeCoerce v) else Nothing
+    pure $ fforMaybe responses $ \(n', _ :=> Identity v) -> if n' == n then Just (Right $ unsafeCoerce v) else Nothing -- This unsafeCoerce is actually safe, I promise, because all private requests have the same type, `a` and all the responses should also have type `a`.
 
-rightToMaybe :: Either a b -> Maybe b
-rightToMaybe = \case
-  Left {} -> Nothing
-  Right a -> Just a
+instance (Reflex t, PerformEvent t m, MonadIO (Performable m), MonadIO m) => HasPublicMessage t pub (PageT t pub m) where
+  sendPublicMessage (msg :: Event t (pub a)) = do
+    Caller nextId call responses <- PageT ask
+    n <- liftIO nextId
+    performEvent_ $ liftIO . call . (,) n . Some <$> msg
+    pure $ fforMaybe responses $ \(n', _ :=> Identity v) -> if n' == n then Just (Right $ unsafeCoerce v) else Nothing -- This unsafeCoerce is actually safe, I promise, because all private requests have the same type, `a` and all the responses should also have type `a`.
+
 
 instance (Reflex t, Monad m) => RequestPopup t (BackgroundT t pub priv m) where
   requestPopup f = BackgroundT $ tellEvent $ First <$> f

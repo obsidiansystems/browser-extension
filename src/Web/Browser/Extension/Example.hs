@@ -14,18 +14,17 @@ module Web.Browser.Extension.Example
 
 import Control.Monad.Fix
 import Control.Monad.IO.Class
-import Data.Functor.Identity
-import Data.Dependent.Sum
-import Control.Monad.Trans
-import Control.Monad.Trans.Reader
 import Data.Aeson as Aeson
 import Data.Aeson.GADT.TH
 import Data.Constraint.Extras.TH
+import Data.Dependent.Sum
+import Data.Functor.Identity
+import Data.GADT.Compare.TH
 import Data.Some
 import qualified Data.Text as T
+import Data.Traversable
 import Language.Javascript.JSaddle
 import Reflex.Dom.Core
-import Data.GADT.Compare.TH
 
 import JS.Extras.Browser
 import JS.Extras.Object as Obj
@@ -55,11 +54,16 @@ deriveGCompare ''Priv
 
 instance Extension Pub Priv
 
-handleRequests :: Monad m => Some (Requests Pub Priv) -> m (DSum (Requests Pub Priv) Identity)
-handleRequests (Some reqs) = do
+handlePubRequests :: (Monad m, Traversable f) => f (Some Pub) -> m (f (DSum Pub Identity))
+handlePubRequests rs = for rs $ \(Some reqs) -> do
   rsp <- case reqs of
-    Requests_Public Pub_Test -> pure ()
-    Requests_Internal (Priv_Test n) -> pure n
+    Pub_Test -> pure ()
+  pure $ reqs :=> Identity rsp
+
+handlePrivRequests :: (Monad m, Traversable f) => f (Some Priv) -> m (f (DSum Priv Identity))
+handlePrivRequests rs = for rs $ \(Some reqs) -> do
+  rsp <- case reqs of
+    (Priv_Test n) -> pure n
   pure $ reqs :=> Identity rsp
 
 -- | The browser extension icon
@@ -67,15 +71,16 @@ icon :: T.Text
 icon = "/images/get_started128.png"
 
 -- | The background page.
-bg :: (PerformEvent t m, HasOnMessage t Pub Priv m) => m ()
-bg = onMessage $ \x -> performEvent $ handleRequests <$> x
+bg :: (PerformEvent t m, HasPrivateHandler t Priv m, HasPublicHandler t Pub m) => m ()
+bg = do
+  onPrivateMessage $ \x -> performEvent $ handlePrivRequests <$> x
+  onPublicMessage $ \x -> performEvent $ handlePubRequests <$> x
 
 -- | This a sample page calling the public api. Just for testing
-page :: (PostBuild t m, HasLog t m) => PageT t Pub m ()
+page :: (PostBuild t m, HasLog t m, PerformEvent t m, MonadIO (Performable m), MonadIO m) => PageT t Pub m ()
 page = do
   pb <- getPostBuild
-  PageT $ tellEvent $ [Some Pub_Test] <$ pb
-  responses <- PageT $ lift $ ask
+  responses <- sendPublicMessage $ Pub_Test <$ pb
   debug $ ffor responses $ \rsps -> T.pack $ show $ Aeson.encode rsps
 
 -- | In this particular app, the popup can be launched either by user action

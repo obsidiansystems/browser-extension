@@ -30,7 +30,6 @@ library
     Web.Browser.Extension.Popup
     Web.Browser.Extension.Simulator
     Web.Browser.Extension.Storage
-    Reflex.Requester.Tagged
     Web.Browser.Extension.Example
   build-depends:
       base >= 4.12 && < 5

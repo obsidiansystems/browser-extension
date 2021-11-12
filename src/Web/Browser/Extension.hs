@@ -29,7 +29,6 @@ import Data.Constraint.Extras
 import Data.Dependent.Sum
 import Data.Functor.Identity
 import Data.GADT.Compare
-import qualified Data.Map as Map
 import Data.Some
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -215,7 +214,6 @@ instance
   , MonadFix m
   , GCompare priv
   ) => HasPrivateHandler t priv (BrowserT t pub priv m) where
-  onPrivateMessage :: (Event t (Some priv) -> BrowserT t pub priv m (Event t (DSum priv Identity))) -> BrowserT t pub priv m ()
   onPrivateMessage = onMessage
 
 instance
@@ -228,7 +226,6 @@ instance
   , MonadFix m
   , GCompare pub
   ) => HasPublicHandler t pub (BrowserT t pub priv m) where
-  onPublicMessage :: (Event t (Some pub) -> BrowserT t pub priv m (Event t (DSum pub Identity))) -> BrowserT t pub priv m ()
   onPublicMessage = onMessage
 
 onMessage
@@ -244,7 +241,7 @@ onMessage
      , GCompare req
      , MonadJSM (Performable m)
      )
-  => (Event t (Some req) -> m (Event t (DSum req Identity))) -> m ()
+  => (forall p. Traversable p => Event t (p (Some req)) -> m (Event t (p (DSum req Identity)))) -> m ()
 onMessage f =  do
   (e, trigger) <- newTriggerEvent
   b <- askBrowser
@@ -255,30 +252,13 @@ onMessage f =  do
       v :: Maybe Aeson.Value <- liftIO $ GHCJS.fromJSVal msg
       pure $ case v of
         Nothing -> Left "Message was not JSON"
-        Just v' -> fmap (,[rspFn]) $ resultToEither $ Aeson.fromJSON v'
+        Just v' -> fmap (rspFn,) $ resultToEither $ Aeson.fromJSON v'
   let (err, req) = fanEither decoded
   Log.err $ ("onMessage: " <>) <$> err
-  rec senders <- foldDyn ($) Map.empty $ mergeWith (.)
-        [ uncurry (Map.insertWith (<>)) <$> req
-        , Map.delete <$> dispatched
-        ]
-      rsp <- f $ fmap fst req
-      dispatched <- performEvent $ attach' senders rsp $ \ss (k :=> Identity response) ->
-        case Map.lookup (Some k) ss of
-          Nothing -> Nothing
-          Just sendFunctions -> Just $ do
-            rspJson <- liftIO $ GHCJS.toJSVal $ has @Aeson.ToJSON k $ Aeson.toJSON response
-            forM_ sendFunctions $ \send -> liftJSM $ sendResponse send rspJson
-            return (Some k)
-  pure ()
-
-attach'
-  :: Reflex t
-  => Dynamic t a
-  -> Event t b
-  -> (a -> b -> Maybe c)
-  -> Event t c
-attach' b e f = attachPromptlyDynWithMaybe f b e
+  rsp <- f req
+  performEvent_ $ ffor rsp $ \(send, k :=> Identity response) -> do
+    rspJson <- liftIO $ GHCJS.toJSVal $ has @Aeson.ToJSON k $ Aeson.toJSON response
+    liftJSM $ sendResponse send rspJson
 
 instance (MonadJSM (Performable m), PerformEvent t m)
   => Log.HasLog t (BrowserT t pub priv m) where
