@@ -381,19 +381,29 @@ onMessage (Responder rcv send) f = do
   rsp <- f rcv
   performEvent_ $ liftIO . send <$> rsp
 
-instance (Reflex t, PerformEvent t m, MonadIO (Performable m), MonadIO m) => HasSendMessage t priv (PopupT t priv m) where
-  sendMessage (msg :: Event t (priv a)) = do
-    Caller nextId call responses <- PopupT $ lift ask
+sendMessage'
+  :: ( PerformEvent t m
+     , MonadIO m
+     , MonadIO (Performable m)
+     , Reflex t
+     )
+  => Caller t req
+  -> Event t (req a)
+  -> m (Event t (Either Text a))
+sendMessage' (Caller nextId call responses) msg = do
     n <- liftIO nextId
     performEvent_ $ liftIO . call . (,) n . Some <$> msg
     pure $ fforMaybe responses $ \(n', _ :=> Identity v) -> if n' == n then Just (Right $ unsafeCoerce v) else Nothing -- This unsafeCoerce is actually safe, I promise, because all private requests have the same type, `a` and all the responses should also have type `a`.
 
+instance (Reflex t, PerformEvent t m, MonadIO (Performable m), MonadIO m) => HasSendMessage t priv (PopupT t priv m) where
+  sendMessage (msg :: Event t (priv a)) = do
+    c <- PopupT $ lift ask
+    sendMessage' c msg
+
 instance (Reflex t, PerformEvent t m, MonadIO (Performable m), MonadIO m) => HasPublicMessage t pub (PageT t pub m) where
   sendPublicMessage (msg :: Event t (pub a)) = do
-    Caller nextId call responses <- PageT ask
-    n <- liftIO nextId
-    performEvent_ $ liftIO . call . (,) n . Some <$> msg
-    pure $ fforMaybe responses $ \(n', _ :=> Identity v) -> if n' == n then Just (Right $ unsafeCoerce v) else Nothing -- This unsafeCoerce is actually safe, I promise, because all private requests have the same type, `a` and all the responses should also have type `a`.
+    c <- PageT ask
+    sendMessage' c msg
 
 
 instance (Reflex t, Monad m) => RequestPopup t (BackgroundT t pub priv m) where
