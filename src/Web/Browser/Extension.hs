@@ -25,13 +25,18 @@ import Control.Monad.Ref
 import Control.Monad.Trans
 import Control.Monad.Trans.Reader
 import qualified Data.Aeson as Aeson
+import Data.Bifunctor
 import Data.Constraint.Extras
+import Data.Dependent.Sum
+import Data.Functor.Identity
+import Data.GADT.Compare
+import qualified Data.Map as Map
 import Data.Some
 import Data.Text (Text)
 import qualified Data.Text as T
 #ifdef ghcjs_HOST_OS
 import qualified "ghcjs-base" GHCJS.Foreign as GHCJS
-import qualified "ghcjs-base" GHCJS.Prim as GHCJS
+import qualified "ghcjs-prim" GHCJS.Prim as GHCJS
 import qualified "ghcjs-base" GHCJS.Marshal as GHCJS
 #else 
 import qualified "ghcjs-base-stub" GHCJS.Foreign as GHCJS
@@ -39,7 +44,6 @@ import qualified "ghcjs-base-stub" GHCJS.Prim as GHCJS
 import qualified "ghcjs-base-stub" GHCJS.Marshal as GHCJS
 #endif
 import GHCJS.Foreign.Callback
-import "jsaddle" GHCJS.Types
 import JS.Extras.Browser
 import JS.Extras.JSON
 import JS.Extras.Log
@@ -199,9 +203,17 @@ foreign import javascript unsafe
 sendResponse_ = error "Not supported on this platform" 
 #endif
 
-instance (Extension pub priv, MonadJSM m, Reflex t, TriggerEvent t m, PerformEvent t m, MonadJSM (Performable m))
+instance
+  ( Extension pub priv
+  , MonadJSM m
+  , TriggerEvent t m
+  , PerformEvent t m
+  , MonadJSM (Performable m)
+  , MonadHold t m
+  , MonadFix m
+  , GCompare (Requests pub priv)
+  )
   => HasOnMessage t pub priv (BrowserT t pub priv m) where
-  onMessage :: (forall a. Requests pub priv a -> BrowserT t pub priv (Performable m) (r, a)) -> BrowserT t pub priv m (Event t [r])
   onMessage f = do
     (e, trigger) <- newTriggerEvent
     b <- askBrowser
@@ -212,14 +224,30 @@ instance (Extension pub priv, MonadJSM m, Reflex t, TriggerEvent t m, PerformEve
         v :: Maybe Aeson.Value <- liftIO $ GHCJS.fromJSVal msg
         pure $ case v of
           Nothing -> Left "Message was not JSON"
-          Just v' -> fmap (,rspFn) $ resultToEither $ Aeson.fromJSON v'
+          Just v' -> fmap (,[rspFn]) $ resultToEither $ Aeson.fromJSON v'
     let (err, req) = fanEither decoded
     Log.err $ ("onMessage: " <>) <$> err
-    performEvent $ ffor req $ \case
-      (Some r, send) -> do
-        (x, rsp) <- f r
-        liftJSM $ sendResponse_ send $ has @Aeson.ToJSON r $ Aeson.toJSON rsp
-        pure [x]
+    rec senders <- foldDyn ($) Map.empty $ leftmost
+          [ uncurry (Map.insertWith (<>)) <$> req
+          , Map.delete <$> dispatched
+          ]
+        rsp <- f $ fmap fst req
+        dispatched <- performEvent $ attachWithMaybe' (current senders) rsp $ \ss (k :=> Identity rsp) ->
+          case Map.lookup (Some k) ss of
+            Nothing -> Nothing
+            Just senders -> Just $ do
+              rspJson <- liftIO $ GHCJS.toJSVal $ has @Aeson.ToJSON k $ Aeson.toJSON rsp
+              forM senders $ \send -> liftJSM $ sendResponse_ send rspJson
+              return (Some k)
+    pure ()
+
+attachWithMaybe'
+  :: Reflex t
+  => Behavior t a
+  -> Event t b
+  -> (a -> b -> Maybe c)
+  -> Event t c
+attachWithMaybe' b e f = attachWithMaybe f b e
 
 requestFromJSVal
   :: (Extension pub priv)

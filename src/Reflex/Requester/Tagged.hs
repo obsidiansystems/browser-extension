@@ -48,12 +48,12 @@ instance ToJSON TaggedResponse
 mkTaggedResponse
   :: (Monad m, FromJSON (Some f), Has ToJSON f)
   => TaggedRequest
-  -> (forall a. f a -> m (r, a))
-  -> m (Either String (r, TaggedResponse))
+  -> (forall a. f a -> m a)
+  -> m (Either String TaggedResponse)
 mkTaggedResponse (TaggedRequest reqId v) f = case fromJSON v of
   Success (Some a) -> do
-    (r, rsp) <- f a
-    pure $ Right $ (r, TaggedResponse reqId (has @ToJSON a $ toJSON rsp))
+    rsp <- f a
+    pure $ Right $ TaggedResponse reqId (has @ToJSON a $ toJSON rsp)
   Error err -> pure $ Left err
 
 -- | This function transforms a request 'Event' into an 'Event' of

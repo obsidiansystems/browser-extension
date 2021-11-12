@@ -14,6 +14,8 @@ module Web.Browser.Extension.Example
 
 import Control.Monad.Fix
 import Control.Monad.IO.Class
+import Data.Functor.Identity
+import Data.Dependent.Sum
 import Control.Monad.Trans
 import Control.Monad.Trans.Reader
 import Data.Aeson as Aeson
@@ -23,6 +25,7 @@ import Data.Some
 import qualified Data.Text as T
 import Language.Javascript.JSaddle
 import Reflex.Dom.Core
+import Data.GADT.Compare.TH
 
 import JS.Extras.Browser
 import JS.Extras.Object as Obj
@@ -38,28 +41,34 @@ data Pub a where
 
 deriveArgDict ''Pub
 deriveJSONGADT ''Pub
+deriveGEq ''Pub
+deriveGCompare ''Pub
 
 -- | A private api that doesn't do anything
 data Priv a where
-  Priv_Test :: Priv ()
+  Priv_Test :: Double -> Priv Double
 
 deriveArgDict ''Priv
 deriveJSONGADT ''Priv
+deriveGEq ''Priv
+deriveGCompare ''Priv
 
 instance Extension Pub Priv
 
-handleRequests :: Requests Pub Priv a -> JSM a
-handleRequests reqs = case reqs of
-  Requests_Public Pub_Test -> pure ()
-  Requests_Internal Priv_Test -> pure ()
+handleRequests :: Monad m => Some (Requests Pub Priv) -> m (DSum (Requests Pub Priv) Identity)
+handleRequests (Some reqs) = do
+  rsp <- case reqs of
+    Requests_Public Pub_Test -> pure ()
+    Requests_Internal (Priv_Test n) -> pure n
+  pure $ reqs :=> Identity rsp
 
 -- | The browser extension icon
 icon :: T.Text
 icon = "/images/get_started128.png"
 
 -- | The background page.
-bg :: (HasOnMessage Pub Priv m) => m ()
-bg = onMessage handleRequests
+bg :: (PerformEvent t m, HasOnMessage t Pub Priv m) => m ()
+bg = onMessage $ \x -> performEvent $ handleRequests <$> x
 
 -- | This a sample page calling the public api. Just for testing
 page :: (PostBuild t m, HasLog t m) => PageT t Pub m ()
@@ -80,6 +89,7 @@ popup
      , PerformEvent t m
      , HasStorage (Performable m)
      , PostBuild t m
+     , HasSendMessage t Priv m
      )
   => m ()
 popup = do
@@ -95,9 +105,13 @@ popup = do
   performEvent_ $ ffor (updated n) $ \x -> do
     o <- liftJSM $ Obj.singleton ("count" :: JSString) x
     Store.set o
+  rsp <- sendMessage $ Priv_Test <$> updated n
   el "div" $ do
     text "Count: " >> display n
+  el "div" $ do
+    text "Response: "
+    display =<< holdDyn "" (T.pack . show <$> rsp)
 
 -- | This synonym just makes it clear what the expected API is
-runMyExtension :: MonadIO m => Browser -> BrowserT Pub Priv m a -> m a
+runMyExtension :: MonadIO m => Browser -> BrowserT t Pub Priv m a -> m a
 runMyExtension = runBrowserT

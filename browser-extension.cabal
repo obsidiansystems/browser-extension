@@ -42,6 +42,7 @@ library
     , data-default
     , dependent-sum
     , dependent-sum-aeson-orphans
+    , dependent-sum-template
     , ghcjs-dom
     , jsaddle
     , lens
@@ -57,6 +58,7 @@ library
     , transformers
   if impl(ghcjs)
     build-depends: ghcjs-base
+                 , ghcjs-prim
   if !impl(ghcjs)
     build-depends: ghcjs-base-stub
   hs-source-dirs: src

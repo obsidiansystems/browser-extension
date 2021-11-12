@@ -10,6 +10,7 @@ module Web.Browser.Extension.Interface where
 import Data.Aeson (FromJSON(..), ToJSON(..))
 import Data.Constraint.Extras
 import Data.Constraint.Forall
+import Data.GADT.Compare
 import Data.Some
 import Data.Text (Text)
 
@@ -61,3 +62,14 @@ instance (Extension public private) => FromJSON (Some (Requests public private))
         Some x <- parseJSON rest
         return (Some (Requests_Internal x))
       _ -> fail "Request appears neither public nor private"
+
+instance (GEq public, GEq private) => GEq (Requests public private) where
+  geq (Requests_Public a) (Requests_Public b) = geq a b
+  geq (Requests_Internal a) (Requests_Internal b) = geq a b
+  geq _ _ = Nothing
+
+instance (GCompare public, GCompare private) => GCompare (Requests public private) where
+  gcompare (Requests_Public a) (Requests_Public b) = gcompare a b
+  gcompare (Requests_Internal a) (Requests_Internal b) = gcompare a b
+  gcompare (Requests_Public _) (Requests_Internal _) = GLT
+  gcompare _ _ = GGT

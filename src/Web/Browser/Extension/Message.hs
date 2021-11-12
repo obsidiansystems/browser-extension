@@ -16,6 +16,9 @@ module Web.Browser.Extension.Message
 import Control.Lens ((^.))
 import Control.Monad
 import Control.Monad.Trans.Reader
+import Data.Dependent.Sum (DSum)
+import Data.Functor.Identity (Identity)
+import Data.Some (Some)
 import Data.Text (Text)
 import GHCJS.DOM
 import GHCJS.DOM.EventM
@@ -38,7 +41,8 @@ class HasSendMessage t private m | m -> private where
 class HasOnMessage t public private m | m -> public private t where
   -- | Install the onMessage listener. This should be used in the background page
   -- to handle messages sent by the content and popup pages.
-  onMessage :: (forall a. Requests public private a -> Performable m (r, a)) -> m (Event t [r])
+  -- onMessage :: (forall a. Requests public private a -> Performable m (r, a)) -> m (Event t [r])
+  onMessage :: (Event t (Some (Requests public private)) -> m (Event t (DSum (Requests public private) Identity))) -> m ()
 
 -- | Post a message from a webpage to the content script
 postMessage :: ToJSString a => Object -> a -> JSM JSVal
