@@ -133,6 +133,8 @@ extGetImpl :: JSVal -> JSString -> JSM (Maybe JSVal)
 extGetImpl browser k = do
   v <- liftIO newEmptyMVar
   void $ browser
+    ^. js ("storage" :: JSString)
+    ^. js ("local" :: JSString)
     ^. js2
         ("get" :: JSString)
         [toJSString k]
