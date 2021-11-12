@@ -102,6 +102,9 @@ instance PerformEvent t m => PerformEvent t (BrowserT t pub priv m) where
   performEvent_ e = BrowserT $ ReaderT $ \b -> FreshIdT $ ReaderT $ \idref ->
     performEvent_ $ flip runReaderT idref . unFreshIdT . flip runReaderT b . unBrowserT <$> e
 
+instance MonadIO m => MonadFreshId (BrowserT t pub priv m) where
+  getNextFreshId = BrowserT $ lift getNextFreshId
+
 -- | Run a browser extension
 runBrowserT
   :: MonadIO m
@@ -214,7 +217,7 @@ instance
   , MonadFix m
   , GCompare priv
   ) => HasPrivateHandler t priv (BrowserT t pub priv m) where
-  onPrivateMessage = onMessage
+  onPrivateMessage = onMessage "private"
 
 instance
   ( Extension pub priv
@@ -226,7 +229,7 @@ instance
   , MonadFix m
   , GCompare pub
   ) => HasPublicHandler t pub (BrowserT t pub priv m) where
-  onPublicMessage = onMessage
+  onPublicMessage = onMessage "public"
 
 onMessage
   :: ( TriggerEvent t m
@@ -241,8 +244,8 @@ onMessage
      , GCompare req
      , MonadJSM (Performable m)
      )
-  => (forall p. Traversable p => Event t (p (Some req)) -> m (Event t (p (DSum req Identity)))) -> m ()
-onMessage f =  do
+  => Text -> (forall p. Traversable p => Event t (p (Some req)) -> m (Event t (p (DSum req Identity)))) -> m ()
+onMessage t f =  do
   (e, trigger) <- newTriggerEvent
   b <- askBrowser
   onMessageHandler <- liftIO $ syncCallback3' (\message sender rspFn -> do
@@ -254,7 +257,7 @@ onMessage f =  do
         Nothing -> Left "Message was not JSON"
         Just v' -> fmap (rspFn,) $ resultToEither $ Aeson.fromJSON v'
   let (err, req) = fanEither decoded
-  Log.err $ ("onMessage: " <>) <$> err
+  Log.debug $ (("onMessage: " <> t <> ": ")<>) <$> err
   rsp <- f req
   performEvent_ $ ffor rsp $ \(send, k :=> Identity response) -> do
     rspJson <- liftIO $ GHCJS.toJSVal $ has @Aeson.ToJSON k $ Aeson.toJSON response
@@ -270,8 +273,8 @@ instance (PerformEvent t m, Reflex t, MonadJSM (Performable m)) => RequestPopup 
           { _windowSpec_height = 500
           , _windowSpec_width = 250
           , _windowSpec_url = case popupId of
-              Nothing -> "popup.html"
-              Just pid -> "popup.html?popupId=" <> freshIdToJSString pid
+              Nothing -> "/popup.jsexe/index.html"
+              Just pid -> "/popup.jsexe/index.html?popupId=" <> freshIdToJSString pid
           , _windowSpec_name = ""
           , _windowSpec_type = WindowType_Popup
           }

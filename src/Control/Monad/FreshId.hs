@@ -18,6 +18,8 @@ import Control.Monad.Reader
 import Control.Monad.Ref
 import Control.Monad.State
 import qualified Control.Monad.State.Strict as Strict
+import qualified Data.Aeson as Aeson
+import GHC.Generics
 import Data.IORef
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -30,7 +32,10 @@ import Reflex.Host.Class
 
 -- | A unique identifier with respect to the 'runFreshIdT' in which it was generated
 newtype FreshId = FreshId Integer
-  deriving (Eq, Ord, Show, Read)
+  deriving (Eq, Ord, Show, Read, Generic)
+
+instance Aeson.ToJSON FreshId
+instance Aeson.FromJSON FreshId
 
 -- | Members of this class can request new identifiers that are unique in the action
 -- in which they are obtained (i.e., all calls to 'getNextFreshId' in a given 'runFreshIdT'
