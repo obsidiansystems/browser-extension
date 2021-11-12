@@ -19,6 +19,10 @@ module Web.Browser.Extension.Simulator
   -- * Extension background script
   , BackgroundT(..)
   , runBackgroundT
+  -- * Utilities for wiring up requests
+  , Caller(..)
+  , Responder(..)
+  , switchboard
   )
   where
 
@@ -144,17 +148,22 @@ instance PerformEvent t m => PerformEvent t (PopupT t priv m) where
     b <- lift ask
     lift $ lift $ performEvent_ $ flip runReaderT b . flip runReaderT a . unPopupT <$> e
 
+-- | An event trigger used to send a request and an event stream of responses
+-- received. The ids are used to match up responses with requests.
 data Caller t req = Caller
   { _caller_nextId :: IO Int
   , _caller_call :: ((Int, Some req) -> IO ())
   , _caller_responses :: Event t (Int, DSum req Identity)
   }
 
+-- | An event of requests and a trigger to call to send responses.
 data Responder t req = Responder
   { _responder_receive :: Event t (Int, Some req)
   , _responder_respond :: ((Int, DSum req Identity) -> IO ())
   }
 
+-- | Creates a pair of events and their triggers and wires them to create a
+-- paired Caller and Responder.
 switchboard :: (MonadIO m, TriggerEvent t m) => m (Caller t req, Responder t req)
 switchboard = do
   n <- liftIO $ newIORef 0

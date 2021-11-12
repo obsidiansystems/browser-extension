@@ -26,6 +26,8 @@ class HasSendMessage t private m | m -> private where
   -- | Send a message to a listening extension. Can be invoked from a popup.
   sendMessage :: Event t (private a) -> m (Event t (Either Text a))
 
+-- | This is mainly used for testing the public api (see 'Web.Browser.Extension.Simulator.PageT', which
+-- simulates the content script).
 class HasPublicMessage t pub m | m -> pub where
   sendPublicMessage :: Event t (pub a) -> m (Event t (Either Text a))
 
