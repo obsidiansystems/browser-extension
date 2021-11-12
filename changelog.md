@@ -1,6 +1,6 @@
 # Revision history for browser-extension
 
-## Unreleased
+## 0.2.0.0
 
 * Simulator: Remove default extension height and width from simulator to better match what happens in the browser
 * Simulator: Prefix css classes used for simulator UI to avoid conflicts
