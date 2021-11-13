@@ -103,7 +103,7 @@ instance (Monad m, HasLog t m) => HasLog t (PageT t pub m)
 -- communicates with the background script using the internal/private api.
 newtype PopupT (t :: *) priv m a = PopupT
   { unPopupT ::
-      ReaderT (Maybe FreshId) (ReaderT (Caller t priv) m) a
+      ReaderT (Maybe PopupId) (ReaderT (Caller t priv) m) a
   }
   deriving
     ( Functor
@@ -176,7 +176,7 @@ switchboard = do
 -- apis.
 newtype BackgroundT t pub priv m a = BackgroundT
   { unBackgroundT ::
-      EventWriterT t (First (Maybe FreshId))
+      EventWriterT t (First (Maybe PopupId))
         (ReaderT (Responder t pub)
           (ReaderT (Responder t priv)
             (FreshIdT m)))
@@ -240,7 +240,7 @@ runPageT pg = runReaderT (unPageT pg)
 -- | Run the simulated popup
 runPopupT
   :: (Monad m, Reflex t)
-  => Maybe FreshId
+  => Maybe PopupId
   -> Caller t priv
   -> PopupT t priv m a
   -> m a
@@ -255,7 +255,7 @@ runBackgroundT
   => BackgroundT t pub priv m a
   -> Responder t pub
   -> Responder t priv
-  -> m (a, Event t (First (Maybe FreshId)))
+  -> m (a, Event t (First (Maybe PopupId)))
 runBackgroundT b pub priv =
   runFreshIdT (runReaderT (runReaderT (runEventWriterT $ unBackgroundT b) pub) priv)
 

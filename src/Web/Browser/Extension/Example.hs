@@ -48,7 +48,7 @@ deriveGCompare ''Pub
 
 -- | A private api that doesn't do anything
 data Priv a where
-  Priv_Test :: FreshId -> Double -> Priv Double
+  Priv_Test :: PopupId -> Double -> Priv Double
 
 deriveArgDict ''Priv
 deriveJSONGADT ''Priv
@@ -62,21 +62,31 @@ icon :: Text
 icon = "/images/get_started128.png"
 
 -- | The background page.
-bg :: forall t m. (MonadFix m, RequestPopup t m, TriggerEvent t m, MonadIO (Performable m), MonadHold t m, PerformEvent t m, MonadFreshId (Performable m), HasPrivateHandler t Priv m, HasPublicHandler t Pub m) => m ()
+bg :: forall t m. 
+  ( MonadFix m
+  , RequestPopup t m
+  , TriggerEvent t m
+  , MonadIO (Performable m)
+  , MonadHold t m
+  , PerformEvent t m
+  , MonadFreshId (Performable m)
+  , HasPrivateHandler t Priv m
+  , HasPublicHandler t Pub m
+  ) => m ()
 bg = do
-  let handlePrivate :: ((FreshId, DSum Pub Identity) -> IO ()) -> Some Priv -> Performable m (DSum Priv Identity)
+  let handlePrivate :: ((PopupId, DSum Pub Identity) -> IO ()) -> Some Priv -> Performable m (DSum Priv Identity)
       handlePrivate reply (Some reqs) = do
          rsp <- case reqs of
            Priv_Test key n -> do
              liftIO $ reply (key, Pub_Test :=> Identity n)
              pure n
          pure $ reqs :=> Identity rsp
-      handlePublic :: (FreshId -> IO ()) -> Some Pub -> Performable m (DSum Pub (Either FreshId))
+      handlePublic :: (PopupId -> IO ()) -> Some Pub -> Performable m (DSum Pub (Either PopupId))
       handlePublic trigger (Some reqs) = do
         rsp <- case reqs of
           Pub_GetBalance -> return $ Right 0
           Pub_Test -> do
-            key <- getNextFreshId
+            key <- getNewPopupId
             liftIO $ trigger key
             return $ Left key
         pure $ reqs :=> rsp

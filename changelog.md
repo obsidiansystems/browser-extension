@@ -1,5 +1,9 @@
 # Revision history for browser-extension
 
+## Unreleased
+
+* Breaking Change: Replace `FreshId` with `PopupId` in places where it identifies a popup
+
 ## 0.2.1.0
 
 * Messaging: Add `crossoverMessageHandler` to support async responses to public api requests that require a popup to open.

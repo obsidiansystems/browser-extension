@@ -15,8 +15,6 @@ module Web.Browser.Extension.Message
   ) where
 
 import Control.Monad.Fix
-import Control.Monad.FreshId
-import Control.Monad.IO.Class
 import Data.Dependent.Sum
 import Data.Functor.Identity
 import Data.Map (Map)
@@ -26,7 +24,6 @@ import Data.Some
 import Data.Text (Text)
 import Data.Traversable
 import Reflex
-import Web.Browser.Extension.Interface
 import Web.Browser.Extension.Popup
 
 -- | Class for things that can send a private message to another browser
@@ -42,14 +39,18 @@ class HasPublicMessage t pub m | m -> pub where
   sendPublicMessage :: Event t (pub a) -> m (Event t (Either Text a))
 
 -- | The background script runs this handler to respond to public api requests
--- (i.e., those originating from the content script)
+-- (i.e., those originating from the content script). The request values and
+-- responses are wrapped in a traversable functor that should mostly be
+-- ignored: just 'traverse' over to preserve it in the result.
 class HasPublicHandler t public m | m -> public t where
   onPublicMessage
     :: (forall p. Traversable p => Event t (p (Some public)) -> m (Event t (p (DSum public Identity))))
     -> m ()
 
 -- | The background script runs this handler to respond to private api requests
--- (i.e., those originating from popups)
+-- (i.e., those originating from popups).  The request values and responses are
+-- wrapped in a traversable functor that should mostly be ignored: just
+-- 'traverse' over to preserve it in the result.
 class HasPrivateHandler t private m | m -> private t where
   onPrivateMessage
     :: (forall p. Traversable p => Event t (p (Some private)) -> m (Event t (p (DSum private Identity))))
@@ -71,37 +72,34 @@ crossoverMessageHandler
     ( MonadFix m
     , RequestPopup t m
     , TriggerEvent t m
-    , MonadIO (Performable m)
     , MonadHold t m
     , PerformEvent t m
-    , MonadFreshId (Performable m)
     , HasPrivateHandler t priv m
     , HasPublicHandler t pub m
-    , Extension pub priv
     )
-  => ((FreshId -> IO ()) -> Some pub -> Performable m (DSum pub (Either FreshId)))
+  => ((PopupId -> IO ()) -> Some pub -> Performable m (DSum pub (Either PopupId)))
   -- ^ The public handler takes two arguments: the first is an action that
-  -- requests a popup window. It takes a 'FreshId' so that the window can be
+  -- requests a popup window. It takes a 'PopupId' so that the window can be
   -- identified.  The second argument is the public request.  This handler
-  -- constructs @Either FreshId a@ where @Right a@ is the response to an api
-  -- that doesn't need to wait for a popup, and @Left FreshId@ is the
+  -- constructs @Either PopupIda@ where @Right a@ is the response to an api
+  -- that doesn't need to wait for a popup, and @Left PopupId@ is the
   -- identifier of the popup this request is waiting on.
-  -> (((FreshId, DSum pub Identity) -> IO ()) -> Some priv -> Performable m (DSum priv Identity))
+  -> (((PopupId, DSum pub Identity) -> IO ()) -> Some priv -> Performable m (DSum priv Identity))
   -- ^ The private handler takes two arguments: the first is a way to send a
-  -- response to a waiting public api. Generally, the 'FreshId' will have to be
+  -- response to a waiting public api. Generally, the 'PopupId' will have to be
   -- part of the definition of the private api so that it can be passed to this
   -- function. This function must produce responses for both the private api
   -- request and for the waiting public api.
   -> m ()
 crossoverMessageHandler handlePublic handlePrivate = do
   (popupE, triggerPopup) <- newTriggerEvent
-  (popupRspE, triggerPopupRsp) :: (Event t (FreshId, DSum pub Identity), (FreshId, DSum pub Identity) -> IO ()) <- newTriggerEvent
+  (popupRspE, triggerPopupRsp) :: (Event t (PopupId, DSum pub Identity), (PopupId, DSum pub Identity) -> IO ()) <- newTriggerEvent
   onPrivateMessage $ \x -> do
     performEvent $ ffor x $ \rs -> for rs $ handlePrivate triggerPopupRsp
   onPublicMessage $ \x -> do
     syncResults <- performEvent $ runSync (handlePublic triggerPopup) <$> x
     let (ready, waiting) = readyAndWaiting syncResults
-    rec w :: Dynamic t (Map (First FreshId) (p (Some pub))) <- foldDyn ($) Map.empty $ mergeWith (.)
+    rec w :: Dynamic t (Map (First PopupId) (p (Some pub))) <- foldDyn ($) Map.empty $ mergeWith (.)
           [ uncurry Map.insert <$> waiting
           , Map.delete . fst <$> finished
           ]
@@ -127,8 +125,8 @@ crossoverMessageHandler handlePublic handlePrivate = do
             _ -> Nothing
       in (ready, fmap sequenceA waiting)
     runSync
-      :: forall p m'. (MonadIO m', MonadFreshId m', Traversable p)
-      => (Some pub -> m' (DSum pub (Either FreshId)))
+      :: forall p m'. (Applicative m', Traversable p)
+      => (Some pub -> m' (DSum pub (Either PopupId)))
       -> p (Some pub)
-      -> m' (p (DSum pub (Either FreshId)))
+      -> m' (p (DSum pub (Either PopupId)))
     runSync f rs = for rs f

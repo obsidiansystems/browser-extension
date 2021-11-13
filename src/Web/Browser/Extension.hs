@@ -274,7 +274,7 @@ instance (PerformEvent t m, Reflex t, MonadJSM (Performable m)) => RequestPopup 
           , _windowSpec_width = 250
           , _windowSpec_url = case popupId of
               Nothing -> "/popup.jsexe/index.html"
-              Just pid -> "/popup.jsexe/index.html?popupId=" <> freshIdToJSString pid
+              Just pid -> "/popup.jsexe/index.html?popupId=" <> freshIdToJSString (unPopupId pid)
           , _windowSpec_name = ""
           , _windowSpec_type = WindowType_Popup
           }
@@ -291,4 +291,5 @@ instance MonadJSM m => HasPopupId (BrowserT t pub priv m) where
     mval <- Obj.toMaybe result
     case mval of
       Nothing -> pure Nothing
-      Just v -> fmap (join . fmap freshIdFromJSString) $ (fromJSVal v :: JSM (Maybe JSString))
+      Just v -> fmap (fmap PopupId . join . fmap freshIdFromJSString) $
+        (fromJSVal v :: JSM (Maybe JSString))
