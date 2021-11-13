@@ -91,7 +91,6 @@ executable ghcjs-test-background
   if !impl(ghcjs)
     buildable: False
   default-language: Haskell2010
-  type:             exitcode-stdio-1.0
   hs-source-dirs:   test
   main-is: background.hs
   build-depends: base >= 4.12 && < 5
@@ -110,7 +109,6 @@ executable ghcjs-test-popup
   if !impl(ghcjs)
     buildable: False
   default-language: Haskell2010
-  type:             exitcode-stdio-1.0
   hs-source-dirs:   test
   main-is: popup.hs
   build-depends: base >= 4.12 && < 5
