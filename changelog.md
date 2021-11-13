@@ -1,5 +1,10 @@
 # Revision history for browser-extension
 
+## Unreleased
+
+* Messaging: Add `crossoverMessageHandler` to support async responses to public api requests that require a popup to open.
+* Example: extend example to use `crossoverMessageHandler`
+
 ## 0.2.0.0
 
 * Simulator: Remove default extension height and width from simulator to better match what happens in the browser

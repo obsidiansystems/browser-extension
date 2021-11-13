@@ -17,17 +17,13 @@ import Control.Monad.FreshId
 import Control.Monad.IO.Class
 import Data.Aeson as Aeson
 import Data.Aeson.GADT.TH
-import Data.Map (Map)
-import qualified Data.Map as Map
 import Data.Constraint.Extras.TH
 import Data.Dependent.Sum
 import Data.Functor.Identity
 import Data.GADT.Compare.TH
-import Data.Monoid (First(..))
 import Data.Some
 import Data.Text (Text)
 import qualified Data.Text as T
-import Data.Traversable
 import Language.Javascript.JSaddle
 import Reflex.Dom.Core
 
@@ -66,58 +62,25 @@ icon :: Text
 icon = "/images/get_started128.png"
 
 -- | The background page.
-bg :: (MonadFix m, Reflex t, Adjustable t m, RequestPopup t m, TriggerEvent t m, MonadIO (Performable m), MonadHold t m, PerformEvent t m, MonadFreshId (Performable m), HasPrivateHandler t Priv m, HasPublicHandler t Pub m) => m ()
+bg :: forall t m. (MonadFix m, RequestPopup t m, TriggerEvent t m, MonadIO (Performable m), MonadHold t m, PerformEvent t m, MonadFreshId (Performable m), HasPrivateHandler t Priv m, HasPublicHandler t Pub m) => m ()
 bg = do
-  (popupE, triggerPopup) <- newTriggerEvent
-  (popupRspE, triggerPopupRsp) :: (Event t (FreshId, DSum Pub Identity), (FreshId, DSum Pub Identity) -> IO ()) <- newTriggerEvent
-  onPrivateMessage $ \x -> do
-    performEvent $ ffor x $ \rs -> for rs $ \(Some reqs) -> do
-      rsp <- case reqs of
-        Priv_Test key n -> do
-          liftIO $ triggerPopupRsp (key, Pub_Test :=> Identity n)
-          pure n
-      pure $ reqs :=> Identity rsp
-  onPublicMessage $ \x -> do
-    syncResults <- performEvent $ runSync triggerPopup <$> x
-    let (ready, waiting) = readyAndWaiting syncResults
-    rec w :: Dynamic t (Map (First FreshId) (p (Some Pub))) <- foldDyn ($) Map.empty $ mergeWith (.)
-          [ uncurry Map.insert <$> waiting
-          , Map.delete . fst <$> finished
-          ]
-        let finished = attachWithMaybe' (current w) popupRspE $ \m (key, rsp) ->
-              let k = First (Just key)
-              in case Map.lookup k m of
-                  Nothing -> Nothing
-                  Just p -> Just $ (k, rsp <$ p)
-    return $ leftmost [ready, snd <$> finished]
-  requestPopup $ Just <$> popupE
-  where
-    attachWithMaybe' a b f = attachWithMaybe f a b
-    readyAndWaiting
-      :: (Reflex t, Traversable p, Ord key)
-      => Event t (p (DSum req (Either key)))
-      -> (Event t (p (DSum req Identity)), Event t (First key, p (Some req)))
-    readyAndWaiting syncResults =
-      let ready = fforMaybe syncResults $ traverse $ \case
-            k :=> Right v -> Just $ k :=> Identity v
-            _ -> Nothing
-          waiting = fforMaybe syncResults $ traverse $ \case
-            k :=> Left x -> Just $ (First $ Just x, Some k)
-            _ -> Nothing
-      in (ready, fmap sequenceA waiting)
-    runSync
-      :: forall p m. (MonadIO m, MonadFreshId m, Traversable p)
-      => (FreshId -> IO ())
-      -> p (Some Pub)
-      -> m (p (DSum Pub (Either FreshId)))
-    runSync triggerPopup rs = for rs $ \(Some reqs) -> do
-      rsp <- case reqs of
-        Pub_GetBalance -> return $ Right 0
-        Pub_Test -> do
-          key <- getNextFreshId
-          liftIO $ triggerPopup key
-          return $ Left key
-      pure $ reqs :=> rsp
+  let handlePrivate :: ((FreshId, DSum Pub Identity) -> IO ()) -> Some Priv -> Performable m (DSum Priv Identity)
+      handlePrivate reply (Some reqs) = do
+         rsp <- case reqs of
+           Priv_Test key n -> do
+             liftIO $ reply (key, Pub_Test :=> Identity n)
+             pure n
+         pure $ reqs :=> Identity rsp
+      handlePublic :: (FreshId -> IO ()) -> Some Pub -> Performable m (DSum Pub (Either FreshId))
+      handlePublic trigger (Some reqs) = do
+        rsp <- case reqs of
+          Pub_GetBalance -> return $ Right 0
+          Pub_Test -> do
+            key <- getNextFreshId
+            liftIO $ trigger key
+            return $ Left key
+        pure $ reqs :=> rsp
+  crossoverMessageHandler handlePublic handlePrivate
 
 -- | This a sample page calling the public api. Just for testing
 page
