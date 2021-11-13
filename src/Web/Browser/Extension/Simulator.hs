@@ -390,9 +390,9 @@ onMessage
      , MonadFix m
      , GCompare req
      )
-  => Responder t req -> (forall p. Traversable p => Event t (p (Some req)) -> m (Event t (p (DSum req Identity)))) -> m ()
+  => Responder t req -> (forall p. Traversable p => Event t (p (Message req)) -> m (Event t (p (DSum req Identity)))) -> m ()
 onMessage (Responder rcv send) f = do
-  rsp <- f rcv
+  rsp <- f $ fmap (Message (newMessageSender jsNull)) <$> rcv
   performEvent_ $ liftIO . send <$> rsp
 
 sendMessage'
@@ -418,7 +418,6 @@ instance (Reflex t, PerformEvent t m, MonadIO (Performable m), MonadIO m) => Has
   sendPublicMessage (msg :: Event t (pub a)) = do
     c <- PageT ask
     sendMessage' c msg
-
 
 instance (Reflex t, Monad m) => RequestPopup t (BackgroundT t pub priv m) where
   requestPopup f = BackgroundT $ tellEvent $ First <$> f
