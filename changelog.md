@@ -4,6 +4,7 @@
 
 * Messaging: Add `crossoverMessageHandler` to support async responses to public api requests that require a popup to open.
 * Example: extend example to use `crossoverMessageHandler`
+* Simulator: Add CSS for popup opened by content script
 
 ## 0.2.0.0
 
