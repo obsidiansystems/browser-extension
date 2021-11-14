@@ -204,7 +204,17 @@ foreign import javascript unsafe
   sendResponse_ :: GHCJS.JSVal -> GHCJS.JSVal -> IO ()
 sendResponse = sendResponse_
 #else
-sendResponse = error "Not supported on this platform"
+sendResponse _ _ = error "Not supported on this platform"
+#endif
+
+ghcjsJSValToJSaddleJSVal :: GHCJS.JSVal -> JSM JSVal
+#ifdef ghcjs_HOST_OS
+foreign import javascript unsafe
+  "(function() { return $1; })()"
+  convertJsVal_ :: GHCJS.JSVal -> IO JSVal
+ghcjsJSValToJSaddleJSVal = convertJsVal_
+#else
+ghcjsJSValToJSaddleJSVal _ = error "Not supported on this platform"
 #endif
 
 instance
@@ -244,7 +254,7 @@ onMessage
      , GCompare req
      , MonadJSM (Performable m)
      )
-  => Text -> (forall p. Traversable p => Event t (p (Some req)) -> m (Event t (p (DSum req Identity)))) -> m ()
+  => Text -> (forall p. Traversable p => Event t (p (Message req)) -> m (Event t (p (DSum req Identity)))) -> m ()
 onMessage t f =  do
   (e, trigger) <- newTriggerEvent
   b <- askBrowser
@@ -252,10 +262,11 @@ onMessage t f =  do
     liftIO (trigger (message, sender, rspFn)) >> pure GHCJS.jsTrue)
   liftIO $ addOnMessageListener b onMessageHandler
   decoded <- performEvent $ ffor e $ \(msg, sender, rspFn) -> do
+      sender' <- liftJSM $ ghcjsJSValToJSaddleJSVal sender
       v :: Maybe Aeson.Value <- liftIO $ GHCJS.fromJSVal msg
       pure $ case v of
         Nothing -> Left "Message was not JSON"
-        Just v' -> fmap (rspFn,) $ resultToEither $ Aeson.fromJSON v'
+        Just v' -> fmap ((rspFn,) . (Message (newMessageSender sender'))) $ resultToEither $ Aeson.fromJSON v'
   let (err, req) = fanEither decoded
   Log.debug $ (("onMessage: " <> t <> ": ")<>) <$> err
   rsp <- f req

@@ -74,15 +74,15 @@ bg :: forall t m.
   , HasPublicHandler t Pub m
   ) => m ()
 bg = do
-  let handlePrivate :: ((PopupId, DSum Pub Identity) -> IO ()) -> Some Priv -> Performable m (DSum Priv Identity)
-      handlePrivate reply (Some reqs) = do
+  let handlePrivate :: ((PopupId, DSum Pub Identity) -> IO ()) -> Message Priv -> Performable m (DSum Priv Identity)
+      handlePrivate reply (Message _ (Some reqs)) = do
          rsp <- case reqs of
            Priv_Test key n -> do
              liftIO $ reply (key, Pub_Test :=> Identity n)
              pure n
          pure $ reqs :=> Identity rsp
-      handlePublic :: (PopupId -> IO ()) -> Some Pub -> Performable m (DSum Pub (Either PopupId))
-      handlePublic trigger (Some reqs) = do
+      handlePublic :: (PopupId -> IO ()) -> Message Pub -> Performable m (DSum Pub (Either PopupId))
+      handlePublic trigger (Message _ (Some reqs)) = do
         rsp <- case reqs of
           Pub_GetBalance -> return $ Right 0
           Pub_Test -> do
