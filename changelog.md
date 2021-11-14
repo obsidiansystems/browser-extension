@@ -1,6 +1,6 @@
 # Revision history for browser-extension
 
-## Unreleased
+## 0.3.0.0
 
 * Breaking Change: Replace `FreshId` with `PopupId` in places where it identifies a popup
 * Breaking Change: Add sender information to requests in `HasPrivateHandler` and `HasPublicHandler`. The sender info is a javascript object that can be queried using the methods in `Web.Browser.Extension.Message`.

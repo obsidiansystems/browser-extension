@@ -1,6 +1,6 @@
 cabal-version: 2.4
 name: browser-extension
-version: 0.2.1.0
+version: 0.3.0.0
 synopsis: Browser extensions with reflex-dom and ghcjs
 description: Build a browser extension using reflex-dom and ghcjs
 homepage: https://obsidian.systems
