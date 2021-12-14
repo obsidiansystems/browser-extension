@@ -201,6 +201,7 @@ newtype BackgroundT t pub priv m a = BackgroundT
     , Prerender js t
     , TriggerEvent t
     , HasDocument
+    , HasJSContext
     )
 
 instance (MonadHold t m, PerformEvent t m) => PerformEvent t (BackgroundT t pub priv m) where
