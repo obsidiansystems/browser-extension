@@ -124,6 +124,7 @@ newtype PopupT (t :: *) priv m a = PopupT
     , Prerender js t
     , TriggerEvent t
     , HasDocument
+    , HasJSContext
     )
 
 instance MonadTrans (PopupT t priv) where
