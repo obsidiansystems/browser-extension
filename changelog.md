@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-* Add HasJSContext instances for FreshIdT, BackgroundT, BrowserT & PopupT
+* Add HasJSContext instances for FreshIdT, BackgroundT, BrowserT, Logger & PopupT
 
 ## 0.3.0.0
 
