@@ -123,6 +123,7 @@ newtype Logger t m a = Logger
     , HasDocument
     , MonadTrans
     , PerformEvent t
+    , HasJSContext
     )
 
 instance (Adjustable t m, MonadHold t m, MonadFix m) => Adjustable t (Logger t m) where

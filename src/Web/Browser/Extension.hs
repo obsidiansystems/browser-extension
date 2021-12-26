@@ -80,6 +80,7 @@ newtype BrowserT t (pub :: * -> *) (priv :: * -> *) m a
     , Prerender js t
     , TriggerEvent t
     , HasDocument
+    , HasJSContext
     )
 
 instance MonadTrans (BrowserT t pub priv) where

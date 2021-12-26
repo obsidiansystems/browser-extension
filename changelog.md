@@ -1,5 +1,9 @@
 # Revision history for browser-extension
 
+## Unreleased
+
+* Add HasJSContext instances for FreshIdT, BackgroundT, BrowserT, Logger & PopupT
+
 ## 0.3.0.0
 
 * Breaking Change: Replace `FreshId` with `PopupId` in places where it identifies a popup
