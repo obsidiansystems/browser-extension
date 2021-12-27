@@ -27,3 +27,23 @@ nix-shell --run ./watch.sh
 ## Testing changes
 
 Running `nix-build . -A extension` will produce an extension bundle. Load this as an unpacked extension in chromium or firefox.
+
+### Testing in the browser
+
+With the extension installed, you can open a browser console on any page an start sending messages to the extension.
+
+Open an inspector for the browser extension itself by going to [chrome://extensions](chrome://extensions) and then clicking "Inspect views for service worker".
+
+![Chromium extensions page](doc/chromium_extensions_page.png)
+
+The bundled [content script](assets/content.js) just forwards everything received by the `message` event listener to the extension. You'll probably see a lot of messages like `[Debug] onMessage: private: parsing (a, b) failed, expected Array, but encountered String` in the service worker inspector, because other javascript (e.g., js running on webpages) may be sending messages using the same message-passing API. The extension rejects any messages it cannot parse.
+
+Open a developer console on any webpage to communicate with the browser extension. Below, we send an arbitrary message to the extension, which it rejects:
+
+![Malformed message sent to extension](doc/malformed_message.png)
+
+The public api of the example extension is defined in [`Web.Browser.Extension.Example`](src/Web/Browser/Extension/Example.hs). The message we send to the extension should be a json-encoded public api request. For example the command `window.postMessage(["Pub_Test",[]])` should send a public request to the extension and cause it to open a popup.
+
+![Public api opens a popup](doc/popup.png)
+
+You'll notice that the extension inspector prints `[Debug] onMessage: private: Expected tag to be one of [Priv_Test] but got: Pub_Test` when you send the public request. This is because both the public and private request handlers are listening to the same message event, and both try parsing incoming messages.
