@@ -82,7 +82,7 @@ newtype PageT (t :: *) pub m a = PageT
     , MonadSample t
     , NotReady t
     , PostBuild t
-    , Prerender js t
+    , Prerender t
     , TriggerEvent t
     , HasDocument
     , PerformEvent t
@@ -121,10 +121,9 @@ newtype PopupT (t :: *) priv m a = PopupT
     , MonadSample t
     , NotReady t
     , PostBuild t
-    , Prerender js t
+    , Prerender t
     , TriggerEvent t
     , HasDocument
-    , HasJSContext
     )
 
 instance MonadTrans (PopupT t priv) where
@@ -199,10 +198,9 @@ newtype BackgroundT t pub priv m a = BackgroundT
     , MonadSample t
     , NotReady t
     , PostBuild t
-    , Prerender js t
+    , Prerender t
     , TriggerEvent t
     , HasDocument
-    , HasJSContext
     )
 
 instance (MonadHold t m, PerformEvent t m) => PerformEvent t (BackgroundT t pub priv m) where

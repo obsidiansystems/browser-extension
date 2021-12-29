@@ -67,9 +67,8 @@ newtype FreshIdT m a = FreshIdT { unFreshIdT :: ReaderT (IORef FreshId) m a }
     , NotReady t
     , PerformEvent t
     , PostBuild t
-    , Prerender js t
+    , Prerender t
     , TriggerEvent t
-    , HasJSContext
     )
 
 instance MonadFreshId m => MonadFreshId (BehaviorWriterT t x m)
