@@ -1,8 +1,8 @@
 {
   "owner": "reflex-frp",
   "repo": "reflex-platform",
-  "branch": "develop",
+  "branch": "aa/remove-hasjscontext",
   "private": false,
-  "rev": "931cabb40f77a530724bff6aeefacebf550c2495",
-  "sha256": "1gw6a2iafd15ph3jx5r5qwsih4ljiifq3iiq8a3vrrqz5f38yaxg"
+  "rev": "a16f310d3f0402c09b03695c520ed3fd24bc0976",
+  "sha256": "14lj3cn1sdvdcbz9d8yxq2aa8w6bdg18ka4fip4b1fz8m3ivb803"
 }
