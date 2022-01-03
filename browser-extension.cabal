@@ -1,6 +1,6 @@
 cabal-version: 2.4
 name: browser-extension
-version: 0.3.0.0
+version: 0.4.0.0
 synopsis: Browser extensions with reflex-dom and ghcjs
 description: Build a browser extension using reflex-dom and ghcjs
 homepage: https://obsidian.systems
@@ -50,7 +50,7 @@ library
     , primitive
     , ref-tf
     , reflex
-    , reflex-dom-core
+    , reflex-dom-core >= 0.7
     , some
     , text
     , time
@@ -100,6 +100,7 @@ executable ghcjs-test-background
                , constraints-extras
                , jsaddle
                , mtl
+               , reflex
                , reflex-dom
                , some
                , text

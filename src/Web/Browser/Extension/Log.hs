@@ -118,12 +118,11 @@ newtype Logger t m a = Logger
     , MonadSample t
     , NotReady t
     , PostBuild t
-    , Prerender js t
+    , Prerender t
     , TriggerEvent t
     , HasDocument
     , MonadTrans
     , PerformEvent t
-    , HasJSContext
     )
 
 instance (Adjustable t m, MonadHold t m, MonadFix m) => Adjustable t (Logger t m) where

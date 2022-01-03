@@ -1,5 +1,5 @@
 {
-  "manifest_version": 2,
+  "manifest_version": 3,
   "name": "browser-extension",
   "version": "0.1",
   "content_scripts": [
@@ -10,10 +10,10 @@
     }
   ],
   "background": {
-    "page": "/background.jsexe/index.html"
+    "service_worker": "/background.jsexe/all.js"
   },
   "permissions": ["storage","unlimitedStorage"],
-  "browser_action": {
+  "action": {
     "default_popup": "/popup.jsexe/index.html",
     "default_icon": {
       "16": "/images/get_started16.png",
@@ -28,5 +28,8 @@
     "48": "/images/get_started48.png",
     "128": "/images/get_started128.png"
   },
-  "content_security_policy": "script-src 'self' 'unsafe-eval'; object-src 'self'"
+  "content_security_policy": {
+    "script-src": "self",
+    "object-src": "self"
+  }
 }
