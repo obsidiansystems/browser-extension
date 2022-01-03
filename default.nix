@@ -1,5 +1,6 @@
-{ manifest ? ./assets/manifest.json
-, images ? ./assets/images }:
+{ manifest ? ./assets/manifest-v3.json
+, images ? ./assets/images
+}:
 let
   platform = import ./reflex-platform {};
   hsPkgs = platform.ghcjs.callCabal2nix "browser-extension" (platform.filterGit ./.) {};

@@ -1,8 +1,10 @@
 # Revision history for browser-extension
 
-## Unreleased
+## 0.4.0.0
 
-* Add HasJSContext instances for FreshIdT, BackgroundT, BrowserT, Logger & PopupT
+* Add support for manifest v3.
+  * Run background script using `runHeadlessApp` instead of `mainWidget` (avoiding document/window functions allows the background script to be used as a service worker more easily).
+* Depend on reflex-dom-core 0.7
 
 ## 0.3.0.0
 
