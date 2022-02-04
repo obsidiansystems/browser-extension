@@ -4,7 +4,8 @@ let
   pkgs = platform.nixpkgs;
   drv = import ./default.nix {};
   drvWithTools = drv.ghcjs.env.overrideAttrs (old: {
-    buildInputs = old.buildInputs ++ [ pkgs.entr pkgs.ncurses ];
+    nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ pkgs.entr ];
+    buildInputs = (old.buildInputs or []) ++ [ pkgs.ncurses ];
   });
 in
   drvWithTools
