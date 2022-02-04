@@ -22,7 +22,7 @@ class HasPopupId m where
 
 -- | Identifier for a user-requested popup
 newtype PopupId = PopupId { unPopupId :: FreshId }
-  deriving (Generic, Read, Show, Ord, Eq)
+  deriving (Generic, Read, Show, Ord, Eq, Aeson.ToJSONKey, Aeson.FromJSONKey)
 
 instance Aeson.ToJSON PopupId
 instance Aeson.FromJSON PopupId
