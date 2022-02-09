@@ -48,6 +48,7 @@ deriveGCompare ''Pub
 
 -- | A private api that doesn't do anything
 data Priv a where
+  Priv_Unit :: Priv ()
   Priv_Test :: PopupId -> Double -> Priv Double
 
 deriveArgDict ''Priv
@@ -77,6 +78,7 @@ bg = do
   let handlePrivate :: ((PopupId, DSum Pub Identity) -> IO ()) -> Message Priv -> Performable m (DSum Priv Identity)
       handlePrivate reply (Message _ (Some reqs)) = do
          rsp <- case reqs of
+           Priv_Unit -> return ()
            Priv_Test key n -> do
              liftIO $ reply (key, Pub_Test :=> Identity n)
              pure n
