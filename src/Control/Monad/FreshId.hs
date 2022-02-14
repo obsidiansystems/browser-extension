@@ -32,7 +32,7 @@ import Reflex.Host.Class
 
 -- | A unique identifier with respect to the 'runFreshIdT' in which it was generated
 newtype FreshId = FreshId Integer
-  deriving (Eq, Ord, Show, Read, Generic)
+  deriving (Eq, Ord, Show, Read, Generic, Aeson.ToJSONKey, Aeson.FromJSONKey)
 
 instance Aeson.ToJSON FreshId
 instance Aeson.FromJSON FreshId
