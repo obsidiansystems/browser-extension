@@ -117,12 +117,23 @@ instance Monad m => HasBrowser (BrowserT t pub priv m) where
   askBrowser = BrowserT $ ask
 
 instance MonadJSM m => HasStorage (BrowserT t pub priv m) where
-  set o = askBrowser >>= liftJSM . \case
-    Browser_Firefox f -> void $ extSetImpl f o
-    Browser_Chrome c -> void $ extSetImpl c o
-  get k = askBrowser >>= liftJSM . \case
-    Browser_Firefox f -> extGetImpl f k
-    Browser_Chrome c -> extGetImpl c k
+  set o = liftJSM . extSetImplByBrowser o =<< askBrowser
+  get k = liftJSM . extGetImplByBrowser k =<< askBrowser
+
+instance MonadJSM m => HasExplicitStorage (BrowserT t pub priv m) where
+  askStorage = do
+    b <- askBrowser
+    pure $ Storage (`extSetImplByBrowser` b) (`extGetImplByBrowser` b)
+
+extSetImplByBrowser :: Object -> Browser -> JSM ()
+extSetImplByBrowser o = \case
+  Browser_Firefox f -> void $ extSetImpl f o
+  Browser_Chrome c -> void $ extSetImpl c o
+
+extGetImplByBrowser :: JSString -> Browser -> JSM (Maybe JSVal)
+extGetImplByBrowser k = \case
+  Browser_Firefox f -> extGetImpl f k
+  Browser_Chrome c -> extGetImpl c k
 
 extSetImpl :: JSVal -> Object -> JSM JSVal
 extSetImpl browser o = browser

@@ -334,26 +334,31 @@ setItem = "setItem"
 getItem = "getItem"
 
 instance MonadJSM m => HasStorage (BackgroundT t pub priv m) where
-  set o = liftJSM $ do
-    ls <- jsg window ^. js localStorage
-    items <- Obj.fromObject o
-    forM_ items $ \(k, v) -> do
-      v' <- JSON.stringify v
-      ls ^. js2 setItem k v'
-  get k = liftJSM $ do
-    a <- jsg window ^. js localStorage ^. js1 getItem k
-    Obj.toMaybe =<< JSON.parse a
+  set = liftJSM . setLocalStorage
+  get = liftJSM . getLocalStorage
+
+instance Monad m => HasExplicitStorage (BackgroundT t pub priv m) where
+  askStorage = pure $ Storage setLocalStorage getLocalStorage
+
+getLocalStorage :: JSString -> JSM (Maybe JSVal)
+getLocalStorage k = do
+  a <- jsg window ^. js localStorage ^. js1 getItem k
+  Obj.toMaybe =<< JSON.parse a
+
+setLocalStorage :: Object -> JSM ()
+setLocalStorage o = do
+  ls <- jsg window ^. js localStorage
+  items <- Obj.fromObject o
+  forM_ items $ \(k, v) -> do
+    v' <- JSON.stringify v
+    ls ^. js2 setItem k v'
 
 instance MonadJSM m => HasStorage (PopupT t priv m) where
-  set o = liftJSM $ do
-    ls <- jsg window ^. js localStorage
-    items <- Obj.fromObject o
-    forM_ items $ \(k, v) -> do
-      v' <- JSON.stringify v
-      ls ^. js2 setItem k v'
-  get k = liftJSM $ do
-    a <- jsg window ^. js localStorage ^. js1 getItem k
-    Obj.toMaybe =<< JSON.parse a
+  set = liftJSM . setLocalStorage
+  get = liftJSM . getLocalStorage
+
+instance Monad m => HasExplicitStorage (PopupT t priv m) where
+  askStorage = pure $ Storage setLocalStorage getLocalStorage
 
 instance
   ( MonadJSM (Performable m)
