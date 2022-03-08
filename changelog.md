@@ -1,5 +1,10 @@
 # Revision history for browser-extension
 
+## Unreleased
+
+* Add a HasExplicitStorage class and Storage data type so that it's possible to get access to the low-level IO/JSM actions
+  that are used by corresponding HasStorage instances.
+
 ## 0.4.0.0
 
 * Add support for manifest v3.
