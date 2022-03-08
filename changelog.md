@@ -1,6 +1,6 @@
 # Revision history for browser-extension
 
-## Unreleased
+## 0.4.1.0
 
 * Add a HasExplicitStorage class and Storage data type so that it's possible to get access to the low-level IO/JSM actions
   that are used by corresponding HasStorage instances.
