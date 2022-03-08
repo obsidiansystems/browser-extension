@@ -7,11 +7,46 @@
 {-# Language JavaScriptFFI #-}
 module Web.Browser.Extension.Storage
   ( HasStorage(..)
+
+  , Storage(..)
+  , HasExplicitStorage(..)
+  , ExplicitStorageT(..)
+  , runExplicitStorageT
   ) where
 
+import Control.Monad.Reader
 import Language.Javascript.JSaddle
 
 -- | Get and set stored values
 class HasStorage m where
   set :: Object -> m ()
   get :: JSString -> m (Maybe JSVal)
+
+class HasExplicitStorage m where
+  askStorage :: m Storage
+
+newtype ExplicitStorageT m a = ExplicitStorageT { unExplicitStorageT :: ReaderT Storage m a }
+  deriving (Monad, Applicative, Functor, MonadJSM
+#ifndef ghcjs_HOST_OS
+           , MonadIO
+#endif
+           )
+
+runExplicitStorageT :: MonadJSM m => Storage -> ExplicitStorageT m a -> m a
+runExplicitStorageT s a = runReaderT (unExplicitStorageT a) s
+
+instance Monad m => HasExplicitStorage (ExplicitStorageT m) where
+  askStorage = ExplicitStorageT ask
+
+instance (Monad m, MonadJSM m) => HasStorage (ExplicitStorageT m) where
+  get s = do
+    storage <- askStorage
+    liftJSM $ _storage_get storage s
+  set o = do
+    storage <- askStorage
+    liftJSM $ _storage_set storage o
+
+data Storage = Storage
+  { _storage_set :: Object -> JSM ()
+  , _storage_get :: JSString -> JSM (Maybe JSVal)
+  }
