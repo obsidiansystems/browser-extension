@@ -12,6 +12,7 @@ module Web.Browser.Extension.Message
   , HasSendMessage(..)
   , HasPublicMessage(..)
   , crossoverMessageHandler
+  , crossoverMessageHandler'
   , Message(..)
   , MessageSender
   , newMessageSender

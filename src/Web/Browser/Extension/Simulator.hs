@@ -426,6 +426,7 @@ instance (Reflex t, PerformEvent t m, MonadIO (Performable m), MonadIO m) => Has
 
 instance (Reflex t, Monad m) => RequestPopup t (BackgroundT t pub priv m) where
   requestPopup f = BackgroundT $ tellEvent $ First <$> f
+  requestSizedPopup _ = requestPopup
 
 instance Monad m => HasPopupId (PopupT t priv m) where
   askPopupId = PopupT ask

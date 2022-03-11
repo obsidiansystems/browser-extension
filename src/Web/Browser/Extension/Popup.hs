@@ -15,6 +15,8 @@ import Reflex
 -- facilitate communication between the background script and the popup.
 class (Reflex t) => RequestPopup t m | m -> t where
   requestPopup :: Event t (Maybe PopupId) -> m ()
+  -- | Nothing for width or height would let the browser choose the ideal size.
+  requestSizedPopup :: (Maybe Int, Maybe Int) -> Event t (Maybe PopupId) -> m ()
 
 -- | Allows a popup to check its own id
 class HasPopupId m where
