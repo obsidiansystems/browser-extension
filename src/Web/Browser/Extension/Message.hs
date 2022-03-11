@@ -187,6 +187,22 @@ crossoverMessageHandler
   -- request and for the waiting public api.
   -> m ()
 crossoverMessageHandler handlePublic handlePrivate = do
+  popupE <- crossoverMessageHandler' handlePublic handlePrivate
+  requestPopup $ Just <$> popupE
+
+crossoverMessageHandler'
+  :: forall t pub priv m.
+    ( MonadFix m
+    , TriggerEvent t m
+    , MonadHold t m
+    , PerformEvent t m
+    , HasPrivateHandler t priv m
+    , HasPublicHandler t pub m
+    )
+  => ((PopupId -> IO ()) -> Message pub -> Performable m (DSum pub (Either PopupId)))
+  -> (((PopupId, DSum pub Identity) -> IO ()) -> Message priv -> Performable m (DSum priv Identity))
+  -> m (Event t PopupId)
+crossoverMessageHandler' handlePublic handlePrivate = do
   (popupE, triggerPopup) <- newTriggerEvent
   (popupRspE, triggerPopupRsp) :: (Event t (PopupId, DSum pub Identity), (PopupId, DSum pub Identity) -> IO ()) <- newTriggerEvent
   onPrivateMessage $ \x -> do
@@ -204,7 +220,7 @@ crossoverMessageHandler handlePublic handlePrivate = do
                   Nothing -> Nothing
                   Just p -> Just $ (k, rsp <$ p)
     return $ leftmost [ready, snd <$> finished]
-  requestPopup $ Just <$> popupE
+  return popupE
   where
     attachWithMaybe' a b f = attachWithMaybe f a b
     readyAndWaiting
