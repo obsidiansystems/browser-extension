@@ -119,11 +119,12 @@ instance Monad m => HasBrowser (BrowserT t pub priv m) where
 instance MonadJSM m => HasStorage (BrowserT t pub priv m) where
   set o = liftJSM . extSetImplByBrowser o =<< askBrowser
   get k = liftJSM . extGetImplByBrowser k =<< askBrowser
+  clear = liftJSM . extClearImplByBrowser =<< askBrowser
 
 instance MonadJSM m => HasExplicitStorage (BrowserT t pub priv m) where
   askStorage = do
     b <- askBrowser
-    pure $ Storage (`extSetImplByBrowser` b) (`extGetImplByBrowser` b)
+    pure $ Storage (`extSetImplByBrowser` b) (`extGetImplByBrowser` b) (extClearImplByBrowser b)
 
 extSetImplByBrowser :: Object -> Browser -> JSM ()
 extSetImplByBrowser o = \case
@@ -134,6 +135,11 @@ extGetImplByBrowser :: JSString -> Browser -> JSM (Maybe JSVal)
 extGetImplByBrowser k = \case
   Browser_Firefox f -> extGetImpl f k
   Browser_Chrome c -> extGetImpl c k
+
+extClearImplByBrowser :: Browser -> JSM ()
+extClearImplByBrowser = \case
+  Browser_Firefox f -> extClearImpl f
+  Browser_Chrome c -> extClearImpl c
 
 extSetImpl :: JSVal -> Object -> JSM JSVal
 extSetImpl browser o = browser
@@ -152,6 +158,12 @@ extGetImpl browser k = do
         [toJSString k]
         (fun $ \_ _ [result] -> liftIO $ putMVar v result)
   Obj.lookup (toJSString k) =<< makeObject =<< liftIO (takeMVar v)
+
+extClearImpl :: JSVal -> JSM ()
+extClearImpl browser = void $ browser
+  ^. js ("storage" :: JSString)
+  ^. js ("local" :: JSString)
+  ^. js1 ("clear" :: JSString) Obj.doNothing
 
 instance MonadJSM m => HasCreateWindow (BrowserT t pub priv m) where
   createWindow spec = askBrowser >>= \b -> liftJSM $ do

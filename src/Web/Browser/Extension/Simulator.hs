@@ -336,9 +336,10 @@ getItem = "getItem"
 instance MonadJSM m => HasStorage (BackgroundT t pub priv m) where
   set = liftJSM . setLocalStorage
   get = liftJSM . getLocalStorage
+  clear = liftJSM clearLocalStorage
 
 instance Monad m => HasExplicitStorage (BackgroundT t pub priv m) where
-  askStorage = pure $ Storage setLocalStorage getLocalStorage
+  askStorage = pure $ Storage setLocalStorage getLocalStorage clearLocalStorage
 
 getLocalStorage :: JSString -> JSM (Maybe JSVal)
 getLocalStorage k = do
@@ -353,12 +354,17 @@ setLocalStorage o = do
     v' <- JSON.stringify v
     ls ^. js2 setItem k v'
 
+clearLocalStorage :: JSM ()
+clearLocalStorage = do
+  void $ jsg window ^. js localStorage . js0 ("clear"::JSString)
+
 instance MonadJSM m => HasStorage (PopupT t priv m) where
   set = liftJSM . setLocalStorage
   get = liftJSM . getLocalStorage
+  clear = liftJSM clearLocalStorage
 
 instance Monad m => HasExplicitStorage (PopupT t priv m) where
-  askStorage = pure $ Storage setLocalStorage getLocalStorage
+  askStorage = pure $ Storage setLocalStorage getLocalStorage clearLocalStorage
 
 instance
   ( MonadJSM (Performable m)
