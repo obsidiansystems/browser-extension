@@ -292,8 +292,8 @@ instance (MonadJSM (Performable m), PerformEvent t m)
 instance (PerformEvent t m, Reflex t, MonadJSM (Performable m)) => RequestPopup t (BrowserT t pub priv m) where
   requestPopup e = performEvent_ $ ffor e $ \popupId -> do
     let spec = WindowSpec
-          { _windowSpec_height = 500
-          , _windowSpec_width = 250
+          { _windowSpec_height = Just 500
+          , _windowSpec_width = Just 250
           , _windowSpec_url = case popupId of
               Nothing -> "/popup.jsexe/index.html"
               Just pid -> "/popup.jsexe/index.html?popupId=" <> freshIdToJSString (unPopupId pid)
