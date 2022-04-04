@@ -6,7 +6,7 @@ window.addEventListener("message", function(event) {
   console.log(event)
 
   // Ignore ents coming from other sources.
-  if (event.source != window) {
+  if (event.source !== window) {
     return;
   }
 
