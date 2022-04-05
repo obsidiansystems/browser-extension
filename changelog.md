@@ -1,5 +1,9 @@
 # Revision history for browser-extension
 
+## 0.4.2.0
+
+* Prevent "unauthorised" private requests from being processed. Private requests are dropped, extension-side, if they do not come from an URL which is identifiably part of the URL. In particular, private requests sent by user tabs (e.g. from the JS console) are ignored.
+
 ## 0.4.1.0
 
 * Add a HasExplicitStorage class and Storage data type so that it's possible to get access to the low-level IO/JSM actions

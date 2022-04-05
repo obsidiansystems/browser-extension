@@ -6,6 +6,7 @@
 {-# Language UndecidableInstances #-}
 module JS.Extras.Browser where
 
+import Data.Text (Text)
 import Language.Javascript.JSaddle
 
 -- | Determine whether the app is running on firefox or chrome.
@@ -34,6 +35,12 @@ unBrowser :: Browser -> JSVal
 unBrowser = \case
   Browser_Chrome c -> c
   Browser_Firefox f -> f
+
+-- | The browser-specific prefix for extension URLs.
+browserExtensionPrefix :: Browser -> Text
+browserExtensionPrefix = \case
+  Browser_Chrome _ -> "chrome-extension://"
+  Browser_Firefox _ -> "moz-extension://"
 
 -- | Class for things that need to know which browser they're running in
 class HasBrowser m where

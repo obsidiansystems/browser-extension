@@ -228,6 +228,23 @@ ghcjsJSValToJSaddleJSVal = convertJsVal_
 ghcjsJSValToJSaddleJSVal _ = error "Not supported on this platform"
 #endif
 
+-- | Fetch the extension identifier text from the 'Browser' runtime.
+runtimeExtensionId :: Browser -> JSM (Maybe Text)
+#ifdef ghcjs_HOST_OS
+foreign import javascript unsafe
+  "$1['runtime']['id']"
+  runtimeExtensionId_ :: JSVal -> IO JSVal
+runtimeExtensionId b = GHCJS.fromJSVal =<< runtimeExtensionId_ (unBrowser b)
+#else
+runtimeExtensionId _ = pure Nothing
+#endif
+
+-- | Disambiguates whether the message arrived via 'onPrivateMessage' or 'onPublicMessage'.
+data BrowserMsgVis
+  = BrowserMsgVis_Public  -- ^ This is the browser-side *public* message handler
+  | BrowserMsgVis_Private -- ^ This is the browser-side *private* message handler
+  deriving (Eq, Show)
+
 instance
   ( Extension pub priv
   , MonadJSM m
@@ -238,7 +255,7 @@ instance
   , MonadFix m
   , GCompare priv
   ) => HasPrivateHandler t priv (BrowserT t pub priv m) where
-  onPrivateMessage = onMessage "private"
+  onPrivateMessage = onMessage BrowserMsgVis_Private
 
 instance
   ( Extension pub priv
@@ -250,7 +267,9 @@ instance
   , MonadFix m
   , GCompare pub
   ) => HasPublicHandler t pub (BrowserT t pub priv m) where
-  onPublicMessage = onMessage "public"
+  onPublicMessage = onMessage BrowserMsgVis_Public
+
+-- | Determine whether the given URL can access 'Private' requests.
 
 onMessage
   :: ( TriggerEvent t m
@@ -265,25 +284,72 @@ onMessage
      , GCompare req
      , MonadJSM (Performable m)
      )
-  => Text -> (forall p. Traversable p => Event t (p (Message req)) -> m (Event t (p (DSum req Identity)))) -> m ()
-onMessage t f =  do
+  => BrowserMsgVis
+  -> (forall p. Traversable p => Event t (p (Message req)) -> m (Event t (p (DSum req Identity)))) -> m ()
+onMessage t f = do
   (e, trigger) <- newTriggerEvent
   b <- askBrowser
-  onMessageHandler <- liftIO $ syncCallback3' (\message sender rspFn -> do
-    liftIO (trigger (message, sender, rspFn)) >> pure GHCJS.jsTrue)
+
+  onMessageHandler <- liftIO . syncCallback3' $ \message sender rspFn -> do
+    liftIO (trigger (message, sender, rspFn))
+    pure GHCJS.jsTrue
+
   liftIO $ addOnMessageListener b onMessageHandler
+
   decoded <- performEvent $ ffor e $ \(msg, sender, rspFn) -> do
-      sender' <- liftJSM $ ghcjsJSValToJSaddleJSVal sender
-      v :: Maybe Aeson.Value <- liftIO $ GHCJS.fromJSVal msg
-      pure $ case v of
-        Nothing -> Left "Message was not JSON"
-        Just v' -> fmap ((rspFn,) . (Message (newMessageSender sender'))) $ resultToEither $ Aeson.fromJSON v'
+    v :: Maybe Aeson.Value <- liftIO $ GHCJS.fromJSVal msg
+
+    extid <- liftJSM $ runtimeExtensionId b
+    sender' <- liftJSM $ newMessageSender <$> ghcjsJSValToJSaddleJSVal sender
+
+    let
+      handle =
+        case v of
+          Nothing -> Left "Message was not JSON"
+          Just v' -> fmap ((rspFn,) . (Message sender')) $ resultToEither $ Aeson.fromJSON v'
+
+    case t of
+    -- If this is the private message handler, then we must discard any
+    -- message whose sender URL doesn't match an extension URL, and our
+    -- extension URL at that.
+      BrowserMsgVis_Private -> do
+        allowed <- privMsgAllowed b sender' extid
+        pure $
+          if allowed
+            then handle
+            else Left "This MessageSender is not allowed to send private requests"
+
+      BrowserMsgVis_Public -> pure handle
+
   let (err, req) = fanEither decoded
-  Log.debug $ (("onMessage: " <> t <> ": ")<>) <$> err
+  Log.debug $ (("onMessage: " <> T.pack (show t) <> ": ")<>) <$> err
   rsp <- f req
+
   performEvent_ $ ffor rsp $ \(send, k :=> Identity response) -> do
     rspJson <- liftIO $ GHCJS.toJSVal $ has @Aeson.ToJSON k $ Aeson.toJSON response
     liftJSM $ sendResponse send rspJson
+
+-- | Determine whether the given 'MessageSender' is allowed to send
+-- private messages to the extension. For this to be the case, the
+-- sender URL must match the browser-specific URL prefix, and the
+-- extension ID must be the same. If there is no extension ID, then it
+-- is assumed we are running in the simulator, and private messages are
+-- allowed.
+privMsgAllowed
+  :: MonadJSM m
+  => Browser
+  -> MessageSender
+  -> Maybe Text -- ^ The extension ID fetched from the browser
+  -> m Bool
+privMsgAllowed browser sender = \case
+  Nothing -> pure True -- if there is no extension identifier, assume this is the simulator and allow everything
+  Just extId -> do
+    url <- fmap textFromJSString <$> getSenderUrl sender
+    pure $ case url of
+      Just urlText ->
+        browserExtensionPrefix browser `T.isPrefixOf` urlText && -- make sure url is browser-extension://<id>
+        extId `T.isPrefixOf` (T.drop (T.length (browserExtensionPrefix browser)) urlText) -- make sure <id> is our id
+      _ -> False
 
 instance (MonadJSM (Performable m), PerformEvent t m)
   => Log.HasLog t (BrowserT t pub priv m) where
