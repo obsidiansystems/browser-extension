@@ -3,6 +3,7 @@
 ## 0.4.2.0
 
 * Prevent "unauthorised" private requests from being processed. Private requests are dropped, extension-side, if they do not come from an URL which is identifiably part of the URL. In particular, private requests sent by user tabs (e.g. from the JS console) are ignored.
+* Add "clear" method to HasStorage
 
 ## 0.4.1.0
 
