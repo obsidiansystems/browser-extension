@@ -291,8 +291,22 @@ onMessage t f = do
   b <- askBrowser
 
   onMessageHandler <- liftIO . syncCallback3' $ \message sender rspFn -> do
+    liftIO (trigger (message, sender, rspFn))
+    pure GHCJS.jsTrue
+
+  liftIO $ addOnMessageListener b onMessageHandler
+
+  decoded <- performEvent $ ffor e $ \(msg, sender, rspFn) -> do
+    v :: Maybe Aeson.Value <- liftIO $ GHCJS.fromJSVal msg
+
     extid <- liftJSM $ runtimeExtensionId b
     sender' <- liftJSM $ newMessageSender <$> ghcjsJSValToJSaddleJSVal sender
+
+    let
+      handle =
+        case v of
+          Nothing -> Left "Message was not JSON"
+          Just v' -> fmap ((rspFn,) . (Message sender')) $ resultToEither $ Aeson.fromJSON v'
 
     case t of
     -- If this is the private message handler, then we must discard any
@@ -300,22 +314,12 @@ onMessage t f = do
     -- extension URL at that.
       BrowserMsgVis_Private -> do
         allowed <- privMsgAllowed b sender' extid
-        when allowed $
-          liftIO (trigger (message, sender', rspFn))
+        pure $
+          if allowed
+            then handle
+            else Left "This MessageSender is not allowed to send private requests"
 
-        liftJSM $ toJSVal allowed
-
-      BrowserMsgVis_Public -> do
-        liftIO (trigger (message, sender', rspFn))
-        pure GHCJS.jsTrue
-
-  liftIO $ addOnMessageListener b onMessageHandler
-
-  decoded <- performEvent $ ffor e $ \(msg, sender, rspFn) -> do
-    v :: Maybe Aeson.Value <- liftIO $ GHCJS.fromJSVal msg
-    pure $ case v of
-      Nothing -> Left "Message was not JSON"
-      Just v' -> fmap ((rspFn,) . (Message sender)) $ resultToEither $ Aeson.fromJSON v'
+      BrowserMsgVis_Public -> pure handle
 
   let (err, req) = fanEither decoded
   Log.debug $ (("onMessage: " <> T.pack (show t) <> ": ")<>) <$> err
