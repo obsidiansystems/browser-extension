@@ -21,6 +21,7 @@ import Language.Javascript.JSaddle
 class HasStorage m where
   set :: Object -> m ()
   get :: JSString -> m (Maybe JSVal)
+  clear :: m ()
 
 class HasExplicitStorage m where
   askStorage :: m Storage
@@ -45,8 +46,12 @@ instance (Monad m, MonadJSM m) => HasStorage (ExplicitStorageT m) where
   set o = do
     storage <- askStorage
     liftJSM $ _storage_set storage o
+  clear = do
+    storage <- askStorage
+    liftJSM $ _storage_clear storage
 
 data Storage = Storage
   { _storage_set :: Object -> JSM ()
   , _storage_get :: JSString -> JSM (Maybe JSVal)
+  , _storage_clear :: JSM ()
   }

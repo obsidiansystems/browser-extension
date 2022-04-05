@@ -9,8 +9,8 @@ import Language.Javascript.JSaddle hiding (create)
 -- | Browser window configuration. See
 -- <https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/windows/create windows.create>.
 data WindowSpec = WindowSpec
-  { _windowSpec_height :: Int
-  , _windowSpec_width :: Int
+  { _windowSpec_height :: Maybe Int
+  , _windowSpec_width :: Maybe Int
   , _windowSpec_url :: JSString
   , _windowSpec_name :: JSString
   , _windowSpec_type :: WindowType
