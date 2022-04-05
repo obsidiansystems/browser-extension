@@ -236,7 +236,7 @@ foreign import javascript unsafe
   runtimeExtensionId_ :: JSVal -> IO JSVal
 runtimeExtensionId b = GHCJS.fromJSVal =<< runtimeExtensionId_ (unBrowser b)
 #else
-runtimeExtensionId _ = error "Not supported on this platform"
+runtimeExtensionId _ = pure Nothing
 #endif
 
 -- | Disambiguates whether the message arrived via 'onPrivateMessage' or 'onPublicMessage'.
@@ -299,7 +299,7 @@ onMessage t f = do
     -- message whose sender URL doesn't match an extension URL, and our
     -- extension URL at that.
       BrowserMsgVis_Private -> do
-        allowed <- privMsgAllowed b extid sender'
+        allowed <- privMsgAllowed b sender' extid
         when allowed $
           liftIO (trigger (message, sender', rspFn))
         toJSVal allowed
@@ -327,22 +327,24 @@ onMessage t f = do
 -- | Determine whether the given 'MessageSender' is allowed to send
 -- private messages to the extension. For this to be the case, the
 -- sender URL must match the browser-specific URL prefix, and the
--- extension ID must be the same. If there is no extension ID, then
--- assume we're in an absurd context and fail.
+-- extension ID must be the same. If there is no extension ID, then it
+-- is assumed we are running in the simulator, and private messages are
+-- allowed.
 privMsgAllowed
   :: MonadJSM m
   => Browser
-  -> Maybe Text -- ^ The extension ID fetched from the browser
   -> MessageSender
+  -> Maybe Text -- ^ The extension ID fetched from the browser
   -> m Bool
-privMsgAllowed browser extension sender = do
-  url <- getSenderUrl sender
-  case ((,) <$> extension <*> fmap textFromJSString url) of
-    Just (extId, urlText)
-      | browserExtensionPrefix browser `T.isPrefixOf` urlText
-      , extId `T.isPrefixOf` (T.drop (T.length (browserExtensionPrefix browser)) urlText)
-      -> pure True
-    _ -> pure False
+privMsgAllowed browser sender = \case
+  Nothing -> pure True -- if there is no extension identifier, assume this is the simulator and allow everything
+  Just extId -> do
+    url <- fmap textFromJSString <$> getSenderUrl sender
+    pure $ case url of
+      Just urlText ->
+        browserExtensionPrefix browser `T.isPrefixOf` urlText && -- make sure url is browser-extension://<id>
+        extId `T.isPrefixOf` (T.drop (T.length (browserExtensionPrefix browser)) urlText) -- make sure <id> is our id
+      _ -> False
 
 instance (MonadJSM (Performable m), PerformEvent t m)
   => Log.HasLog t (BrowserT t pub priv m) where
