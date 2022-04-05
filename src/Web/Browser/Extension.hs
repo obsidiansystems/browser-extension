@@ -302,7 +302,8 @@ onMessage t f = do
         allowed <- privMsgAllowed b sender' extid
         when allowed $
           liftIO (trigger (message, sender', rspFn))
-        toJSVal allowed
+
+        liftJSM $ toJSVal allowed
 
       BrowserMsgVis_Public -> do
         liftIO (trigger (message, sender', rspFn))
