@@ -44,9 +44,16 @@ data InstallEvent
   -- ^ The browser hosting us was updated.
 
 -- | Monads which are aware of the "onInstall" event happening. Note
--- that it is generally __unsafe__ to sample 'Behavior's when this event
--- fired; The precise mechanics of when the event is fired depend on the
--- browser, and the instance of 'OnInstalled'.
+-- that this event firing has no correlation with other events, or other
+-- monadic actions, and the precise conditions for it to fire are
+-- entirely determined by the implementation of 'OnInstalled'. Thus,
+-- care must be taken that any resources accessed when the event is
+-- fired are in a consistent state.
+--
+-- The implementation of this class for 'BrowserT' is intended to be
+-- used in the extension's background script. It fires as promptly as
+-- possible after the browser invokes the "onInstalled" event.
+-- Conditions for this event being fired are browser-specific.
 class Monad m => OnInstalled t m where
   -- | Get an "onInstalled" handler for this action.
   getOnInstalled :: m (Event t InstallEvent)

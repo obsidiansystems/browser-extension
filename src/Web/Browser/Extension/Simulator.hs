@@ -22,6 +22,8 @@ module Web.Browser.Extension.Simulator
   -- * Utilities for wiring up requests
   , Caller(..)
   , Responder(..)
+  , Switchboard(..)
+  , defaultSwitchboard
   , switchboard
   )
   where
@@ -165,22 +167,36 @@ data Responder t req = Responder
   , _responder_respond :: ((Int, DSum req Identity) -> IO ())
   }
 
+-- | A record of arguments for the 'switchboard' function. This is used
+-- to pass in data that must be available, in a consistent manner, to
+-- both 'Caller's and 'Responder's.
+data Switchboard t m req = Switchboard
+  { _switchboard_triggerUpd :: InstallEvent -> IO ()
+    -- ^ I/O action which is called by the 'PageT' instance to trigger
+    -- 'OnInstalled' handlers in the 'BackgroundT' script.
+    -- This ends up as '_caller_triggerUpd'.
+  }
+
+-- | Default 'Switchboard' parameters.
+defaultSwitchboard :: Switchboard t m req
+defaultSwitchboard = Switchboard (\_ -> pure ())
+
 -- | Creates a pair of events and their triggers and wires them to
 -- create a paired Caller and Responder. Since 'Caller's can trigger
 -- 'OnInstalled' handlers on the background script, 'switchboard' must
 -- also have knowledge of that trigger.
 switchboard
   :: (MonadIO m, TriggerEvent t m)
-  => (InstallEvent -> IO ())
+  => Switchboard t m req
   -- ^ Trigger an 'OnInstalled' event. It's entirely acceptable to pass
   -- @const (pure ())@ or the like here.
   -> m (Caller t req, Responder t req)
-switchboard triggerInstall = do
+switchboard params = do
   n <- liftIO $ newIORef 0
   let nextId = atomicModifyIORef' n (\x -> (x+1, x))
   (receive, call) <- newTriggerEvent
   (responses, respond) <- newTriggerEvent
-  pure $ (Caller nextId call responses triggerInstall, Responder receive respond)
+  pure $ (Caller nextId call responses (_switchboard_triggerUpd params), Responder receive respond)
 
 -- | The background script, which handles both the public and private messaging
 -- apis.
@@ -303,8 +319,16 @@ runSimulation
   -> m ()
 runSimulation icon bg pg pop = divClass "bx-container" $ do
   (installed, triggerInst) <- newTriggerEvent
-  (pubCaller, pubResponder) <- switchboard triggerInst
-  (privCaller, privResponder) <- switchboard triggerInst
+
+  let
+    -- GHC doesn't generalise this 'let' by default even though nothing
+    -- constrains t, m, a.
+    sbparams :: Switchboard t m a
+    sbparams = defaultSwitchboard{ _switchboard_triggerUpd = triggerInst }
+
+  (pubCaller, pubResponder) <- switchboard sbparams
+  (privCaller, privResponder) <- switchboard sbparams
+
   (_, simEvent) <- runLogger $ divClass "bx-browser" $ do
     rec divClass "bx-title-bar" $ do
           divClass "bx-wm-button-container " $ divClass "bx-wm-buttons" blank

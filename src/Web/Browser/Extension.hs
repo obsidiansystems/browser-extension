@@ -219,7 +219,7 @@ foreign import javascript unsafe
   addOnMessageListener_ :: JSVal -> Callback (GHCJS.JSVal -> GHCJS.JSVal -> GHCJS.JSVal -> IO GHCJS.JSVal) -> IO ()
 addOnMessageListener b c = addOnMessageListener_ (unBrowser b) c
 #else
-addOnMessageListener _ _ = error "Not supported on this platform"
+addOnMessageListener _ _ = error "addOnMessageListener: Not supported on this platform"
 #endif
 
 sendResponse :: GHCJS.JSVal -> GHCJS.JSVal -> JSM ()
@@ -229,7 +229,7 @@ foreign import javascript unsafe
   sendResponse_ :: GHCJS.JSVal -> GHCJS.JSVal -> IO ()
 sendResponse = sendResponse_
 #else
-sendResponse _ _ = error "Not supported on this platform"
+sendResponse _ _ = error "sendResponse: Not supported on this platform"
 #endif
 
 ghcjsJSValToJSaddleJSVal :: GHCJS.JSVal -> JSM JSVal
@@ -239,7 +239,7 @@ foreign import javascript unsafe
   convertJsVal_ :: GHCJS.JSVal -> IO JSVal
 ghcjsJSValToJSaddleJSVal = convertJsVal_
 #else
-ghcjsJSValToJSaddleJSVal _ = error "Not supported on this platform"
+ghcjsJSValToJSaddleJSVal _ = error "ghcjsJSValToJSaddleJSVal: Not supported on this platform"
 #endif
 
 -- | Fetch the extension identifier text from the given 'Browser'\'s
@@ -256,14 +256,14 @@ runtimeExtensionId b = GHCJS.fromJSVal =<< runtimeExtensionId_ (unBrowser b)
 runtimeExtensionId _ = pure Nothing
 #endif
 
-addOnInstallListener :: Browser -> Callback (GHCJS.JSVal -> IO ()) -> IO ()
+addOnInstalledListener :: Browser -> Callback (GHCJS.JSVal -> IO ()) -> IO ()
 #ifdef ghcjs_HOST_OS
 foreign import javascript unsafe
-  "$1['runtime']['onInstall']['addListener']($2)"
-  addOnInstallListener_ :: JSVal -> Callback (GHCJS.JSVal -> IO ()) -> IO ()
-addOnInstallListener b c = addOnInstallListener_ (unBrowser b) c
+  "$1['runtime']['onInstalled']['addListener']($2)"
+  addOnInstalledListener_ :: JSVal -> Callback (GHCJS.JSVal -> IO ()) -> IO ()
+addOnInstalledListener b c = addOnInstalledListener_ (unBrowser b) c
 #else
-addOnInstallListener _ _ = error "Not supported on this platform"
+addOnInstalledListener _ _ = error "addOnInstalledListener: Not supported on this platform"
 #endif
 
 -- | Disambiguates whether the message arrived via 'onPrivateMessage' or 'onPublicMessage'.
@@ -296,6 +296,8 @@ instance
   ) => HasPublicHandler t pub (BrowserT t pub priv m) where
   onPublicMessage = onMessage BrowserMsgVis_Public
 
+-- | Handle messages from the browser, possibly discarding messages
+-- depending on their visibility.
 onMessage
   :: ( TriggerEvent t m
      , MonadIO m
@@ -310,7 +312,11 @@ onMessage
      , MonadJSM (Performable m)
      )
   => BrowserMsgVis
-  -> (forall p. Traversable p => Event t (p (Message req)) -> m (Event t (p (DSum req Identity)))) -> m ()
+  -- ^ Whether this is the public or private message handler. The public
+  -- message handler drops all private messages.
+  -> (forall p. Traversable p => Event t (p (Message req)) -> m (Event t (p (DSum req Identity))))
+  -- ^ The callback for handling this kind of message
+  -> m ()
 onMessage t f = do
   (e, trigger) <- newTriggerEvent
   b <- askBrowser
@@ -441,6 +447,6 @@ instance (MonadJSM m, Reflex t, TriggerEvent t m) => OnInstalled t (BrowserT t p
           -- this point but browsers are fickle beasts; Rather than
           -- exploding, we just don't trigger the event.
 
-      liftIO $ addOnInstallListener browser callback
+      liftIO $ addOnInstalledListener browser callback
 
     pure event
