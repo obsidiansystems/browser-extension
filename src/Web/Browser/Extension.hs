@@ -261,7 +261,7 @@ addOnInstallListener :: Browser -> Callback (GHCJS.JSVal -> IO ()) -> IO ()
 foreign import javascript unsafe
   "$1['runtime']['onInstall']['addListener']($2)"
   addOnInstallListener_ :: JSVal -> Callback (GHCJS.JSVal -> IO ()) -> IO ()
-addOnInstallListener b c = addOnInstallListener_ (unBrowser b) c
+addOnInstallListener b c = addOnInstallListener_ (unBrowser b) _
 #else
 addOnInstallListener _ _ = error "Not supported on this platform"
 #endif
@@ -414,8 +414,15 @@ instance (MonadJSM m, Reflex t, TriggerEvent t m) => OnInstalled t (BrowserT t p
     browser <- askBrowser
 
     liftJSM $ do
+      jsm <- askJSM
+      let
+        fetchkey :: FromJSVal a => GHCJS.JSVal -> JSString -> IO (Maybe a)
+        fetchkey object key = flip runJSM jsm $ do
+          obj' <- ghcjsJSValToJSaddleJSVal object
+          fromJSVal =<< obj' ^. js (key :: JSString)
+
       callback <- liftIO $ syncCallback1 ContinueAsync $ \deets -> do
-        reason <- fromJSVal =<< deets ^. js ("reason" :: JSString)
+        reason <- fetchkey deets "reason"
         case (reason :: Maybe String) of
           -- NB: Firefox throws "browser_update" and Chrome throws
           -- "chrome_update". Typical. Fortunately the other browsers
@@ -425,15 +432,15 @@ instance (MonadJSM m, Reflex t, TriggerEvent t m) => OnInstalled t (BrowserT t p
           Just "chrome_update" -> trigger InstallEvent_BrowserUpdate
 
           Just "update" -> do
-            prev <- fromJSVal =<< deets ^. js ("previousVersion" :: JSString)
+            prev <- fetchkey deets ("previousVersion" :: JSString)
             foldMap (trigger . InstallEvent_Update) prev
 
-          Just "install" -> trigger InstallEvent_Install
+          Just "install" -> liftIO $ trigger InstallEvent_Install
           _ -> pure ()
           -- Technically both "Nothing" and "Just _" are impossible at
           -- this point but browsers are fickle beasts; Rather than
           -- exploding, we just don't trigger the event.
 
-      addOnInstallListener browser callback
+      liftIO $ addOnInstallListener browser callback
 
     pure event
