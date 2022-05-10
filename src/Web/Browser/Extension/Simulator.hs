@@ -60,6 +60,7 @@ import Web.Browser.Extension.Log
 import Web.Browser.Extension.Message
 import Web.Browser.Extension.Popup
 import Web.Browser.Extension.Storage
+import Web.Browser.Extension.Install
 
 -- | Represents a webpage that wants to communicate with a browser extension.
 -- This isn't technically part of the extension, but is useful for testing.
@@ -151,9 +152,11 @@ instance PerformEvent t m => PerformEvent t (PopupT t priv m) where
 -- | An event trigger used to send a request and an event stream of responses
 -- received. The ids are used to match up responses with requests.
 data Caller t req = Caller
-  { _caller_nextId :: IO Int
-  , _caller_call :: ((Int, Some req) -> IO ())
-  , _caller_responses :: Event t (Int, DSum req Identity)
+  { _caller_nextId     :: IO Int
+  , _caller_call       :: ((Int, Some req) -> IO ())
+  , _caller_responses  :: Event t (Int, DSum req Identity)
+  , _caller_triggerUpd :: InstallEvent -> IO ()
+    -- ^ Trigger the install event in the background script.
   }
 
 -- | An event of requests and a trigger to call to send responses.
@@ -162,15 +165,22 @@ data Responder t req = Responder
   , _responder_respond :: ((Int, DSum req Identity) -> IO ())
   }
 
--- | Creates a pair of events and their triggers and wires them to create a
--- paired Caller and Responder.
-switchboard :: (MonadIO m, TriggerEvent t m) => m (Caller t req, Responder t req)
-switchboard = do
+-- | Creates a pair of events and their triggers and wires them to
+-- create a paired Caller and Responder. Since 'Caller's can trigger
+-- 'OnInstalled' handlers on the background script, 'switchboard' must
+-- also have knowledge of that trigger.
+switchboard
+  :: (MonadIO m, TriggerEvent t m)
+  => (InstallEvent -> IO ())
+  -- ^ Trigger an 'OnInstalled' event. It's entirely acceptable to pass
+  -- @const (pure ())@ or the like here.
+  -> m (Caller t req, Responder t req)
+switchboard triggerInstall = do
   n <- liftIO $ newIORef 0
   let nextId = atomicModifyIORef' n (\x -> (x+1, x))
   (receive, call) <- newTriggerEvent
   (responses, respond) <- newTriggerEvent
-  pure $ (Caller nextId call responses, Responder receive respond)
+  pure $ (Caller nextId call responses triggerInstall, Responder receive respond)
 
 -- | The background script, which handles both the public and private messaging
 -- apis.
@@ -179,7 +189,8 @@ newtype BackgroundT t pub priv m a = BackgroundT
       EventWriterT t (First (Maybe PopupId))
         (ReaderT (Responder t pub)
           (ReaderT (Responder t priv)
-            (FreshIdT m)))
+            (ReaderT (Event t InstallEvent)
+              (FreshIdT m))))
               a
   }
   deriving
@@ -208,15 +219,16 @@ instance (MonadHold t m, PerformEvent t m) => PerformEvent t (BackgroundT t pub 
   performEvent e = BackgroundT $ do
     a <- lift ask
     b <- lift $ lift ask
-    fid <- lift $ lift $ lift $ FreshIdT ask
-    c <- lift $ lift $ lift $ lift $ performEvent $ fmap (flip runReaderT fid . unFreshIdT . flip runReaderT b . flip runReaderT a . runEventWriterT . unBackgroundT) e
+    i <- lift $ lift $ lift ask
+    fid <- lift $ lift $ lift $ lift $ FreshIdT ask
+    c <- lift $ lift $ lift $ lift $ lift $ performEvent $ fmap (flip runReaderT fid . unFreshIdT . flip runReaderT i . flip runReaderT b . flip runReaderT a . runEventWriterT . unBackgroundT) e
     x <- fmap switch $ hold never $ snd <$> c
     tellEvent x
     pure $ fst <$> c
   performEvent_ e = void $ performEvent e
 
 instance MonadTrans (BackgroundT t pub priv) where
-  lift = BackgroundT . lift . lift . lift . lift
+  lift = BackgroundT . lift . lift . lift . lift . lift
 
 instance (Adjustable t m, MonadHold t m) => Adjustable t (BackgroundT t pub priv m) where
   runWithReplace a e = BackgroundT $ runWithReplace (unBackgroundT a) (unBackgroundT <$> e)
@@ -255,11 +267,22 @@ runBackgroundT
   => BackgroundT t pub priv m a
   -> Responder t pub
   -> Responder t priv
+  -> Event t InstallEvent
   -> m (a, Event t (First (Maybe PopupId)))
-runBackgroundT b pub priv =
-  runFreshIdT (runReaderT (runReaderT (runEventWriterT $ unBackgroundT b) pub) priv)
+runBackgroundT b pub priv ins =
+  runFreshIdT (runReaderT (runReaderT (runReaderT (runEventWriterT $ unBackgroundT b) pub) priv) ins)
 
--- | Run the browser extension simulator
+-- | Run the browser extension simulator. The simulator supports
+-- simulating an extension's background script, simulating a page, and
+-- simulating popups.
+--
+-- The 'PageT' monad transformer emulates the communication interface
+-- between an extension and a random webpage; Thus, it can send public
+-- messages to the extension (through the 'Caller' interface). Since the
+-- 'PageT' is the "frontend" of the simulator, it /also/ supports
+-- triggering 'OnInstalled' events on the background script. __Note that
+-- webpages can not do this__ in a "production environment"; This extra
+-- functionality is only for debugging 'OnInstalled' listeners.
 runSimulation
   :: ( MonadIO m
      , Reflex t
@@ -279,8 +302,9 @@ runSimulation
   -> PopupT t priv (Logger t m) c
   -> m ()
 runSimulation icon bg pg pop = divClass "bx-container" $ do
-  (pubCaller, pubResponder) <- switchboard
-  (privCaller, privResponder) <- switchboard
+  (installed, triggerInst) <- newTriggerEvent
+  (pubCaller, pubResponder) <- switchboard triggerInst
+  (privCaller, privResponder) <- switchboard triggerInst
   (_, simEvent) <- runLogger $ divClass "bx-browser" $ do
     rec divClass "bx-title-bar" $ do
           divClass "bx-wm-button-container " $ divClass "bx-wm-buttons" blank
@@ -305,7 +329,7 @@ runSimulation icon bg pg pop = divClass "bx-container" $ do
                       Just _ -> "bx-extension-popup"
                 in divClass extclass $ void $ runPopupT mfid privCaller pop
         _ <- divClass "bx-page" $ runPageT pg pubCaller
-        (_, popupReq) <- runBackgroundT bg pubResponder privResponder
+        (_, popupReq) <- runBackgroundT bg pubResponder privResponder installed
     pure ()
   rec (logContainer, _) <- elAttr' "div" ("class" =: "bx-log") $ do
         stampedEvents <- performEvent $ ffor simEvent $ \e -> do
@@ -340,6 +364,9 @@ instance MonadJSM m => HasStorage (BackgroundT t pub priv m) where
 
 instance Monad m => HasExplicitStorage (BackgroundT t pub priv m) where
   askStorage = pure $ Storage setLocalStorage getLocalStorage clearLocalStorage
+
+instance Monad m => OnInstalled t (BackgroundT t pub priv m) where
+  getOnInstalled = BackgroundT $ lift $ lift $ lift ask
 
 getLocalStorage :: JSString -> JSM (Maybe JSVal)
 getLocalStorage k = do
@@ -415,10 +442,10 @@ sendMessage'
   => Caller t req
   -> Event t (req a)
   -> m (Event t (Either Text a))
-sendMessage' (Caller nextId call responses) msg = do
-    n <- liftIO nextId
-    performEvent_ $ liftIO . call . (,) n . Some <$> msg
-    pure $ fforMaybe responses $ \(n', _ :=> Identity v) -> if n' == n then Just (Right $ unsafeCoerce v) else Nothing -- This unsafeCoerce is actually safe, I promise, because all private requests have the same type, `a` and all the responses should also have type `a`.
+sendMessage' (Caller nextId call responses _) msg = do
+  n <- liftIO nextId
+  performEvent_ $ liftIO . call . (,) n . Some <$> msg
+  pure $ fforMaybe responses $ \(n', _ :=> Identity v) -> if n' == n then Just (Right $ unsafeCoerce v) else Nothing -- This unsafeCoerce is actually safe, I promise, because all private requests have the same type, `a` and all the responses should also have type `a`.
 
 instance (Reflex t, PerformEvent t m, MonadIO (Performable m), MonadIO m) => HasSendMessage t priv (PopupT t priv m) where
   sendMessage (msg :: Event t (priv a)) = do

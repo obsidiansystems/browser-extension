@@ -12,6 +12,7 @@ module Web.Browser.Extension
   , runBrowserT
   , Extension
   , Requests(..)
+  , runtimeExtensionId
   ) where
 
 import Control.Concurrent.MVar
@@ -55,6 +56,7 @@ import qualified Web.Browser.Extension.Log as Log
 import Web.Browser.Extension.Message
 import Web.Browser.Extension.Popup
 import Web.Browser.Extension.Storage
+import Web.Browser.Extension.Install
 
 -- * Extension-in-Browser
 
@@ -240,7 +242,10 @@ ghcjsJSValToJSaddleJSVal = convertJsVal_
 ghcjsJSValToJSaddleJSVal _ = error "Not supported on this platform"
 #endif
 
--- | Fetch the extension identifier text from the 'Browser' runtime.
+-- | Fetch the extension identifier text from the given 'Browser'\'s
+-- runtime namespace. When running in the simulator, this always returns
+-- 'Nothing'. On an actual browser, this will always return 'Just' the
+-- extension's identifier.
 runtimeExtensionId :: Browser -> JSM (Maybe Text)
 #ifdef ghcjs_HOST_OS
 foreign import javascript unsafe
@@ -249,6 +254,16 @@ foreign import javascript unsafe
 runtimeExtensionId b = GHCJS.fromJSVal =<< runtimeExtensionId_ (unBrowser b)
 #else
 runtimeExtensionId _ = pure Nothing
+#endif
+
+addOnInstallListener :: Browser -> Callback (GHCJS.JSVal -> IO ()) -> IO ()
+#ifdef ghcjs_HOST_OS
+foreign import javascript unsafe
+  "$1['runtime']['onMessage']['addListener']($2)"
+  addOnInstallListener_ :: JSVal -> Callback (GHCJS.JSVal -> IO ()) -> IO ()
+addOnInstallListener b c = addOnInstallListener_ (unBrowser b) c
+#else
+addOnInstallListener _ _ = error "Not supported on this platform"
 #endif
 
 -- | Disambiguates whether the message arrived via 'onPrivateMessage' or 'onPublicMessage'.
@@ -280,8 +295,6 @@ instance
   , GCompare pub
   ) => HasPublicHandler t pub (BrowserT t pub priv m) where
   onPublicMessage = onMessage BrowserMsgVis_Public
-
--- | Determine whether the given URL can access 'Private' requests.
 
 onMessage
   :: ( TriggerEvent t m
@@ -394,3 +407,33 @@ instance MonadJSM m => HasPopupId (BrowserT t pub priv m) where
       Nothing -> pure Nothing
       Just v -> fmap (fmap PopupId . join . fmap freshIdFromJSString) $
         (fromJSVal v :: JSM (Maybe JSString))
+
+instance (MonadJSM m, Reflex t, TriggerEvent t m) => OnInstalled t (BrowserT t pub priv m) where
+  getOnInstalled = do
+    (event, trigger) <- newTriggerEvent
+    browser <- askBrowser
+
+    liftJSM $ do
+      callback <- liftIO $ syncCallback1 ContinueAsync $ \deets -> do
+        reason <- fromJSVal =<< deets ^. js ("reason" :: JSString)
+        case (reason :: Maybe String) of
+          -- NB: Firefox throws "browser_update" and Chrome throws
+          -- "chrome_update". Typical. Fortunately the other browsers
+          -- either don't support it or use one of those two:
+          -- https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/runtime/OnInstalledReason
+          Just "browser_update" -> trigger InstallEvent_BrowserUpdate
+          Just "chrome_update" -> trigger InstallEvent_BrowserUpdate
+
+          Just "update" -> do
+            prev <- fromJSVal =<< deets ^. js ("previousVersion" :: JSString)
+            foldMap (trigger . InstallEvent_Update) prev
+
+          Just "install" -> trigger InstallEvent_Install
+          _ -> pure ()
+          -- Technically both "Nothing" and "Just _" are impossible at
+          -- this point but browsers are fickle beasts; Rather than
+          -- exploding, we just don't trigger the event.
+
+      addOnInstallListener browser callback
+
+    pure event
