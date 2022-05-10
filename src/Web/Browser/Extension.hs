@@ -116,7 +116,7 @@ runBrowserT
 runBrowserT b f = runFreshIdT $ runReaderT (unBrowserT f) b
 
 instance Monad m => HasBrowser (BrowserT t pub priv m) where
-  askBrowser = BrowserT $ ask
+  askBrowser = BrowserT ask
 
 instance MonadJSM m => HasStorage (BrowserT t pub priv m) where
   set o = liftJSM . extSetImplByBrowser o =<< askBrowser

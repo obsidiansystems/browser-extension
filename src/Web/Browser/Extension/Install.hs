@@ -10,6 +10,23 @@ module Web.Browser.Extension.Install where
 
 import Data.Text (Text)
 
+import qualified Control.Monad.Writer.Strict as StrWriter
+import qualified Control.Monad.State.Strict as StrState
+import qualified Control.Monad.RWS.Strict as StrRWS
+import qualified Control.Monad.RWS as RWS
+import qualified Control.Monad.Writer as Writer
+import qualified Control.Monad.State as State
+import Control.Monad.Trans.Maybe
+import Control.Monad.Reader
+import Control.Monad.Except
+
+import Reflex.BehaviorWriter.Base
+import Reflex.DynamicWriter.Base
+import Reflex.TriggerEvent.Base
+import Reflex.EventWriter.Base
+import Reflex.PostBuild.Base
+import Reflex.Requester.Base
+import Reflex.Query.Base
 import Reflex.Class
 
 -- | Why is the extension being notified? This data type allows one to
@@ -33,3 +50,53 @@ data InstallEvent
 class Monad m => OnInstalled t m where
   -- | Get an "onInstalled" handler for this action.
   getOnInstalled :: m (Event t InstallEvent)
+
+instance OnInstalled t m => OnInstalled t (ReaderT r m) where
+  getOnInstalled = lift getOnInstalled
+
+instance OnInstalled t m => OnInstalled t (State.StateT s m) where
+  getOnInstalled = lift getOnInstalled
+
+instance OnInstalled t m => OnInstalled t (StrState.StateT s m) where
+  getOnInstalled = lift getOnInstalled
+
+instance (Monoid w, OnInstalled t m) => OnInstalled t (Writer.WriterT w m) where
+  getOnInstalled = lift getOnInstalled
+
+instance (Monoid w, OnInstalled t m) => OnInstalled t (StrWriter.WriterT w m) where
+  getOnInstalled = lift getOnInstalled
+
+instance (Monoid w, OnInstalled t m) => OnInstalled t (RWS.RWST r w s m) where
+  getOnInstalled = lift getOnInstalled
+
+instance (Monoid w, OnInstalled t m) => OnInstalled t (StrRWS.RWST r w s m) where
+  getOnInstalled = lift getOnInstalled
+
+instance OnInstalled t m => OnInstalled t (ExceptT e m) where
+  getOnInstalled = lift getOnInstalled
+
+instance OnInstalled t m => OnInstalled t (MaybeT m) where
+  getOnInstalled = lift getOnInstalled
+
+-- Lifting instance for Reflex transformers.. I think these are all:
+
+instance OnInstalled t m => OnInstalled t (PostBuildT t m) where
+  getOnInstalled = lift getOnInstalled
+
+instance OnInstalled t m => OnInstalled t (TriggerEventT t m) where
+  getOnInstalled = lift getOnInstalled
+
+instance OnInstalled t m => OnInstalled t (RequesterT t req resp m) where
+  getOnInstalled = lift getOnInstalled
+
+instance OnInstalled t m => OnInstalled t (QueryT t q m) where
+  getOnInstalled = lift getOnInstalled
+
+instance OnInstalled t m => OnInstalled t (DynamicWriterT t w m) where
+  getOnInstalled = lift getOnInstalled
+
+instance OnInstalled t m => OnInstalled t (EventWriterT t w m) where
+  getOnInstalled = lift getOnInstalled
+
+instance OnInstalled t m => OnInstalled t (BehaviorWriterT t w m) where
+  getOnInstalled = lift getOnInstalled
