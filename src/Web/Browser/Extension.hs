@@ -259,7 +259,7 @@ runtimeExtensionId _ = pure Nothing
 addOnInstallListener :: Browser -> Callback (GHCJS.JSVal -> IO ()) -> IO ()
 #ifdef ghcjs_HOST_OS
 foreign import javascript unsafe
-  "$1['runtime']['onMessage']['addListener']($2)"
+  "$1['runtime']['onInstall']['addListener']($2)"
   addOnInstallListener_ :: JSVal -> Callback (GHCJS.JSVal -> IO ()) -> IO ()
 addOnInstallListener b c = addOnInstallListener_ (unBrowser b) c
 #else
