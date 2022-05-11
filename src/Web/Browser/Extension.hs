@@ -131,10 +131,13 @@ extSetImplByBrowser o = \case
   Browser_Firefox f -> void $ extSetImpl f o
   Browser_Chrome c -> void $ extSetImpl c o
 
+-- Rather than using the object underlying the browser, we use a pair of
+-- foreign imports to trick GHCJS into preserving the string
+-- "chrome.local.storage" in the compiled extension.
 extGetImplByBrowser :: JSString -> Browser -> JSM (Maybe JSVal)
 extGetImplByBrowser k = \case
-  Browser_Firefox f -> extGetImpl f k
-  Browser_Chrome c -> extGetImpl c k
+  Browser_Firefox f -> extGetImplGeneric f k
+  Browser_Chrome c -> extGetImplChrome c k
 
 extClearImplByBrowser :: Browser -> JSM ()
 extClearImplByBrowser = \case
@@ -147,8 +150,35 @@ extSetImpl browser o = browser
   ^. js ("local" :: JSString)
   ^. js2 ("set" :: JSString) o Obj.doNothing
 
-extGetImpl :: JSVal -> JSString -> JSM (Maybe JSVal)
-extGetImpl browser k = do
+extGetImplGeneric :: JSVal -> JSString -> JSM (Maybe JSVal)
+extGetImplChrome :: JSVal -> JSString -> JSM (Maybe JSVal)
+#ifdef ghcjs_HOST_OS
+
+-- This is quite ugly but we need to preserve *both* the strings
+-- browser.storage.local.get and chrome.storage.local.get in the
+-- generated code, to convince automated extension marketplace screening
+-- that we actually use the storage permission.
+
+foreign import javascript unsafe
+  "browser.storage.local.get($1)"
+  extGetImplGeneric_ :: JSString -> IO JSVal
+extGetImplGeneric _ key = do
+  vl <- liftIO (extGetImplGeneric_ key)
+  fromJSVal vl
+
+foreign import javascript unsafe
+  "chrome.storage.local.get($1)"
+  extGetImplChrome_ :: JSString -> IO JSVal
+extGetImplChrome _ key = do
+  vl <- liftIO (extGetImplChrome_ key)
+  fromJSVal vl
+
+#else
+-- Fall back to JSaddle-based impl outside GHCJS host env.:
+extGetImplChrome = extGetImplFallback_
+extGetImplGeneric = extGetImplFallback_
+extGetImplFallback_ :: JSVal -> JSString -> JSM (Maybe JSVal)
+extGetImplFallback_ browser k = do
   v <- liftIO newEmptyMVar
   void $ browser
     ^. js ("storage" :: JSString)
@@ -158,6 +188,7 @@ extGetImpl browser k = do
         [toJSString k]
         (fun $ \_ _ [result] -> liftIO $ putMVar v result)
   Obj.lookup (toJSString k) =<< makeObject =<< liftIO (takeMVar v)
+#endif
 
 extClearImpl :: JSVal -> JSM ()
 extClearImpl browser = void $ browser
