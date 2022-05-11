@@ -7,6 +7,9 @@
 {-# Language TupleSections #-}
 {-# Language UndecidableInstances #-}
 {-# Language UndecidableSuperClasses #-}
+#ifdef ghcjs_HOST_OS
+{-# LANGUAGE JavaScriptFFI, InterruptibleFFI #-}
+#endif
 module Web.Browser.Extension
   ( BrowserT(..)
   , runBrowserT
@@ -160,18 +163,22 @@ extGetImplChrome :: JSVal -> JSString -> JSM (Maybe JSVal)
 -- that we actually use the storage permission.
 
 foreign import javascript unsafe
-  "browser.storage.local.get($1)"
-  extGetImplGeneric_ :: JSString -> IO JSVal
-extGetImplGeneric _ key = do
-  vl <- liftIO (extGetImplGeneric_ key)
-  fromJSVal vl
+  "browser.storage.local.get($1, $2)"
+  extGetImplGeneric_ :: JSString -> Callback (JSVal -> IO a) -> IO ()
+extGetImplGeneric _ key = liftIO $ do
+  out <- newEmptyMVar
+  readCb <- liftIO $ asyncCallback1 (putMVar out)
+  extGetImplGeneric_ key readCb
+  Obj.lookup key =<< makeObject =<< liftIO (takeMVar out)
 
 foreign import javascript unsafe
-  "chrome.storage.local.get($1)"
-  extGetImplChrome_ :: JSString -> IO JSVal
-extGetImplChrome _ key = do
-  vl <- liftIO (extGetImplChrome_ key)
-  fromJSVal vl
+  "chrome.storage.local.get($1, $2)"
+  extGetImplChrome_ :: JSString -> Callback (JSVal -> IO a) -> IO ()
+extGetImplChrome _ key = liftIO $ do
+  out <- newEmptyMVar
+  readCb <- liftIO $ asyncCallback1 (putMVar out)
+  extGetImplChrome_ key readCb
+  Obj.lookup key =<< makeObject =<< liftIO (takeMVar out)
 
 #else
 -- Fall back to JSaddle-based impl outside GHCJS host env.:
