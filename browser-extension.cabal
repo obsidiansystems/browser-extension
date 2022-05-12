@@ -31,6 +31,7 @@ library
     Web.Browser.Extension.Simulator
     Web.Browser.Extension.Storage
     Web.Browser.Extension.Example
+    Web.Browser.Extension.Install
   build-depends:
       base >= 4.12 && < 5
     , aeson

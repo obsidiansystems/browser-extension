@@ -1,5 +1,12 @@
 # Revision history for browser-extension
 
+## 0.5.0.0
+
+* Add support for the browser's `onInstalled` event.
+* **Breaking Change**: The simulator `BackgroundT` transformer stack was updated to support triggering simulated `onInstalled` events.
+* **Breaking Change**: The simulator `Caller` record has a new field for triggering simulated `onInstalled` events.
+* **Breaking Change**: The simulator `switchboard` function for wiring `Caller`/`Responder` takes an additional argument to support triggering simulated `onInstalled` events.
+
 ## 0.4.2.0
 
 * Prevent "unauthorised" private requests from being processed. Private requests are dropped, extension-side, if they do not come from an URL which is identifiably part of the URL. In particular, private requests sent by user tabs (e.g. from the JS console) are ignored.
