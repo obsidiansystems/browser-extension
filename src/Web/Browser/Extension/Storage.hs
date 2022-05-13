@@ -14,7 +14,12 @@ module Web.Browser.Extension.Storage
   , runExplicitStorageT
   ) where
 
+import Control.Monad.Trans.Except
+import Control.Monad.Trans.Maybe
 import Control.Monad.Reader
+import Reflex.DynamicWriter.Base (DynamicWriterT)
+import Reflex.EventWriter.Base (EventWriterT)
+
 import Language.Javascript.JSaddle
 
 -- | Get and set stored values
@@ -55,3 +60,43 @@ data Storage = Storage
   , _storage_get :: JSString -> JSM (Maybe JSVal)
   , _storage_clear :: JSM ()
   }
+
+instance (HasStorage m, Monad m) => HasStorage (ReaderT e m) where
+  get = lift . get
+  set = lift . set
+  clear = lift clear
+
+instance (HasStorage m, Monad m) => HasStorage (ExceptT e m) where
+  get = lift . get
+  set = lift . set
+  clear = lift clear
+
+instance (HasStorage m, Monad m) => HasStorage (MaybeT m) where
+  get = lift . get
+  set = lift . set
+  clear = lift clear
+
+instance (HasStorage m, Monad m) => HasStorage (EventWriterT t w m) where
+  get = lift . get
+  set = lift . set
+  clear = lift clear
+
+instance (HasStorage m, Monad m) => HasStorage (DynamicWriterT t w m) where
+  get = lift . get
+  set = lift . set
+  clear = lift clear
+
+instance (HasExplicitStorage m, Monad m) => HasExplicitStorage (ReaderT e m) where
+  askStorage = lift askStorage
+
+instance (HasExplicitStorage m, Monad m) => HasExplicitStorage (ExceptT e m) where
+  askStorage = lift askStorage
+
+instance (HasExplicitStorage m, Monad m) => HasExplicitStorage (MaybeT m) where
+  askStorage = lift askStorage
+
+instance (HasExplicitStorage m, Monad m) => HasExplicitStorage (EventWriterT t w m) where
+  askStorage = lift askStorage
+
+instance (HasExplicitStorage m, Monad m) => HasExplicitStorage (DynamicWriterT t w m) where
+  askStorage = lift askStorage

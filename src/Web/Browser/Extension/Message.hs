@@ -24,6 +24,7 @@ module Web.Browser.Extension.Message
   ) where
 
 import Control.Lens ((^.))
+import Control.Monad.Trans
 import Control.Monad.Fix
 import Data.Dependent.Sum
 import Data.Functor.Identity
@@ -242,3 +243,7 @@ crossoverMessageHandler' handlePublic handlePrivate = do
       -> p (Message pub)
       -> m' (p (DSum pub (Either PopupId)))
     runSync f rs = for rs f
+
+
+instance (HasSendMessage t msg m, Monad m) => HasSendMessage t msg (EventWriterT t w m) where
+  sendMessage = lift . sendMessage
