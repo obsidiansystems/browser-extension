@@ -1,8 +1,12 @@
 # Revision history for browser-extension
 
-## 0.4.3.0
+## 0.5.0.0
 
 * Add instances for lifting HasPopupId, RequestPopup, HasStorage and HasExplicitStorage.
+* Add support for the browser's `onInstalled` event.
+* **Breaking Change**: The simulator `BackgroundT` transformer stack was updated to support triggering simulated `onInstalled` events.
+* **Breaking Change**: The simulator `Caller` record has a new field for triggering simulated `onInstalled` events.
+* **Breaking Change**: The simulator `switchboard` function for wiring `Caller`/`Responder` takes an additional argument to support triggering simulated `onInstalled` events.
 
 ## 0.4.2.0
 
