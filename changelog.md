@@ -1,6 +1,6 @@
 # Revision history for browser-extension
 
-## Unreleased
+## 0.5.1.0
 
 * Add default, ReaderT, and PopupT instances for HasCreateWindow. The PopupT instance just opens a new tab (since it's running in the simulator, we don't have access to the same functionality as is available in BrowserT).
 
