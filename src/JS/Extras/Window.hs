@@ -4,6 +4,8 @@
 -}
 module JS.Extras.Window where
 
+import Control.Monad.Trans.Reader
+import Control.Monad.Trans
 import Language.Javascript.JSaddle hiding (create)
 
 -- | Browser window configuration. See
@@ -30,5 +32,9 @@ windowType = \case
   WindowType_Popup -> "popup"
 
 -- | A class for things that can create windows
-class HasCreateWindow m where
+class Monad m => HasCreateWindow m where
   createWindow :: WindowSpec -> m ()
+  default createWindow :: (f m' ~ m, MonadTrans f, HasCreateWindow m') => WindowSpec -> m ()
+  createWindow = lift . createWindow
+
+instance HasCreateWindow m => HasCreateWindow (ReaderT r m)

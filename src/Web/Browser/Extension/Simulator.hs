@@ -52,6 +52,7 @@ import Data.Time
 import GHCJS.DOM.Element
 import qualified JS.Extras.JSON as JSON
 import qualified JS.Extras.Object as Obj
+import JS.Extras.Window
 import Language.Javascript.JSaddle hiding (call)
 import Reflex
 import Reflex.Dom.Core hiding (Value)
@@ -487,3 +488,6 @@ instance (Reflex t, Monad m) => RequestPopup t (BackgroundT t pub priv m) where
 
 instance Monad m => HasPopupId (PopupT t priv m) where
   askPopupId = PopupT ask
+
+instance MonadJSM m => HasCreateWindow (PopupT t priv m) where
+  createWindow (WindowSpec { _windowSpec_url = url }) = void $ liftJSM $ jsg ("window" :: String) ^. js1 ("open" :: String) url
