@@ -18,6 +18,8 @@ This library currently does _not_ help much with writing an extension's content 
 
 See MDN's [Anatomy of an Extension](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Anatomy_of_a_WebExtension) for more on these components.
 
+For an example browser extension that uses [obelisk](https://github.com/obsidiansystems/obelisk) as a simulator and development environment, [obelisk-browser-extension-example](check out https://github.com/obsidiansystems/obelisk-browser-extension-example).
+
 ## Working on this library
 
 ```bash
