@@ -4,7 +4,7 @@ version: 0.5.1.0
 synopsis: Browser extensions with reflex-dom and ghcjs
 description: Build a browser extension using reflex-dom and ghcjs
 homepage: https://obsidian.systems
-bug-reports: https://code.obsidian.systems/lodewallet/browser-extension
+bug-reports: https://github.com/obsidiansystems/browser-extension
 license: NONE
 author: Obsidian Systems LLC
 maintainer: maintainer@obsidian.systems
@@ -145,4 +145,4 @@ executable simulator-test
 
 source-repository head
   type: git
-  location: https://code.obsidian.systems/lodewallet/browser-extension
+  location: https://github.com/obsidiansystems/browser-extension
